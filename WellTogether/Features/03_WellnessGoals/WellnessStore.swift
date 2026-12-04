@@ -1,0 +1,200 @@
+import Foundation
+import Observation
+
+// ┌──────────────────────────────────────────────────────────────────────────┐
+// │ WellnessStore — goals + daily check-ins (water, sleep, mood, custom).    │
+// │ OWNER: Ali Hussain (Feature 3). Saved to UserDefaults.                   │
+// │                                                                          │
+// │ Read by: Home, Progress Analytics, Achievement Badges, and (later) the   │
+// │ advisor's Member Progress screen — advisors may see check-ins.           │
+// └──────────────────────────────────────────────────────────────────────────┘
+
+@Observable
+final class WellnessStore {
+    private(set) var goals: [WellnessGoal]
+    private(set) var checkIns: [String: DailyCheckIn]   // key = Date.dayKey
+
+    private static let goalsKey = "wellness.goals"
+    private static let checkInsKey = "wellness.checkins"
+
+    init() {
+        let savedGoals = Persistence.load([WellnessGoal].self, key: Self.goalsKey)
+        let savedCheckIns = Persistence.load([String: DailyCheckIn].self, key: Self.checkInsKey)
+        if let savedGoals, let savedCheckIns {
+            goals = savedGoals
+            checkIns = savedCheckIns
+        } else {
+            goals = WellnessSeed.goals()
+            checkIns = WellnessSeed.checkIns()
+            Persistence.save(goals, key: Self.goalsKey)
+            Persistence.save(checkIns, key: Self.checkInsKey)
+        }
+    }
+
+    // MARK: Lookups
+
+    func goal(id: String) -> WellnessGoal? { goals.first { $0.id == id } }
+
+    var waterGoal: WellnessGoal? { goals.first { $0.category == .water } }
+    var sleepGoal: WellnessGoal? { goals.first { $0.category == .sleep } }
+
+    var customGoals: [WellnessGoal] { goals.filter { !$0.category.hasFixedUnit } }
+    var customGoalCount: Int { goals.filter { !$0.isBuiltIn }.count }
+
+    /// Goals whose start date has arrived.
+    var activeGoals: [WellnessGoal] {
+        let today = Date().startOfDay
+        return goals.filter { $0.startDate.startOfDay <= today }
+    }
+
+    /// Goals created with a start date in the future.
+    var upcomingGoals: [WellnessGoal] {
+        let today = Date().startOfDay
+        return goals.filter { $0.startDate.startOfDay > today }
+    }
+
+    // MARK: Today
+
+    var todayCheckIn: DailyCheckIn? { checkIns[Date().dayKey] }
+    var todayWaterML: Double { todayCheckIn?.waterML ?? 0 }
+    var todaySleepHours: Double { todayCheckIn?.sleepHours ?? 0 }
+
+    /// Active targets = every active goal + the daily mood check-in.
+    var activeTargetCount: Int { activeGoals.count + 1 }
+
+    /// Complete today = goals that met their target + mood logged.
+    var completedTodayCount: Int {
+        activeGoals.filter { isMet($0, on: Date()) }.count + (todayCheckIn?.mood != nil ? 1 : 0)
+    }
+
+    /// Most recent self-reported mood (not a diagnosis).
+    var latestMood: (mood: Mood, date: Date)? {
+        let entries = checkIns.values
+            .compactMap { checkIn -> (Mood, Date)? in
+                guard let mood = checkIn.mood else { return nil }
+                return (mood, checkIn.date)
+            }
+            .sorted { $0.1 > $1.1 }
+        guard let latest = entries.first else { return nil }
+        return (latest.0, latest.1)
+    }
+
+    // MARK: Per-goal values
+
+    func value(for goal: WellnessGoal, on date: Date) -> Double {
+        guard let checkIn = checkIns[date.dayKey] else { return 0 }
+        switch goal.category {
+        case .water: return checkIn.waterML
+        case .sleep: return checkIn.sleepHours
+        default: return checkIn.customValues[goal.id] ?? 0
+        }
+    }
+
+    func fraction(for goal: WellnessGoal, on date: Date) -> Double {
+        guard goal.dailyTarget > 0 else { return 0 }
+        return min(1, value(for: goal, on: date) / goal.dailyTarget)
+    }
+
+    func isMet(_ goal: WellnessGoal, on date: Date) -> Bool {
+        goal.dailyTarget > 0 && value(for: goal, on: date) >= goal.dailyTarget
+    }
+
+    /// Newest first. Only days on/after the goal's start date.
+    func history(for goal: WellnessGoal, days: Int) -> [GoalDayRecord] {
+        let today = Date().startOfDay
+        let start = goal.startDate.startOfDay
+        return (0..<max(days, 0)).compactMap { offset -> GoalDayRecord? in
+            let day = today.daysAgo(offset)
+            guard day >= start else { return nil }
+            let amount = value(for: goal, on: day)
+            return GoalDayRecord(date: day, value: amount, met: goal.dailyTarget > 0 && amount >= goal.dailyTarget)
+        }
+    }
+
+    /// "Weekly consistency": fully completed days in the last 7.
+    func weeklyConsistency(for goal: WellnessGoal) -> (met: Int, days: Int) {
+        let week = history(for: goal, days: 7)
+        return (week.filter { $0.met }.count, week.count)
+    }
+
+    // MARK: Badge inputs
+
+    /// Total days (all time) the built-in goal of this category was met.
+    func daysMet(_ category: GoalCategory) -> Int {
+        guard let goal = goals.first(where: { $0.category == category }), goal.dailyTarget > 0 else { return 0 }
+        return checkIns.values.filter { checkIn in
+            let amount = category == .water ? checkIn.waterML : checkIn.sleepHours
+            return amount >= goal.dailyTarget
+        }.count
+    }
+
+    /// Consecutive days with a check-in, counting back from today (or yesterday if today isn't logged yet).
+    var checkInStreak: Int {
+        var day = Date().startOfDay
+        if checkIns[day.dayKey] == nil { day = day.daysAgo(1) }
+        var streak = 0
+        while checkIns[day.dayKey] != nil {
+            streak += 1
+            day = day.daysAgo(1)
+        }
+        return streak
+    }
+
+    // MARK: Mutations
+
+    func saveCheckIn(_ checkIn: DailyCheckIn) {
+        var entry = checkIn
+        entry.date = checkIn.date.startOfDay
+        checkIns[entry.date.dayKey] = entry
+        persist()
+    }
+
+    func addGoal(_ goal: WellnessGoal) {
+        goals.append(goal)
+        persist()
+        ReminderScheduler.sync(goal: goal)
+    }
+
+    func updateGoal(_ goal: WellnessGoal) {
+        guard let index = goals.firstIndex(where: { $0.id == goal.id }) else { return }
+        goals[index] = goal
+        persist()
+        ReminderScheduler.sync(goal: goal)
+    }
+
+    private func persist() {
+        Persistence.save(goals, key: Self.goalsKey)
+        Persistence.save(checkIns, key: Self.checkInsKey)
+    }
+}
+
+// MARK: - Seed data (first launch only)
+
+enum WellnessSeed {
+    static func goals() -> [WellnessGoal] {
+        let start = Date().daysAgo(30).startOfDay
+        return [
+            WellnessGoal(id: "goal-water", name: "Water", category: .water, dailyTarget: 2000,
+                         unit: "ml", startDate: start, reminderEnabled: false, isBuiltIn: true),
+            WellnessGoal(id: "goal-sleep", name: "Sleep", category: .sleep, dailyTarget: 8,
+                         unit: "hours", startDate: start, reminderEnabled: false, isBuiltIn: true),
+        ]
+    }
+
+    /// Today + the previous 13 days. Today matches the design doc (1,500 / 2,000 ml · 8 / 8 h · mood Good).
+    static func checkIns() -> [String: DailyCheckIn] {
+        let water: [Double] = [2000, 1800, 2200, 1500, 2000, 2100, 1900, 1200, 2000, 2300, 1700, 2000, 1600]
+        let sleep: [Double] = [7.5, 8, 6.5, 8, 7, 8.5, 8, 6, 7.5, 8, 8, 7, 8]
+        let moods: [Mood] = [.good, .great, .okay, .good, .good, .great, .low, .okay, .good, .good, .great, .okay, .good]
+
+        var result: [String: DailyCheckIn] = [:]
+        let today = Date().startOfDay
+        result[today.dayKey] = DailyCheckIn(date: today, waterML: 1500, sleepHours: 8, mood: .good)
+
+        for index in 0..<13 {
+            let day = today.daysAgo(index + 1)
+            result[day.dayKey] = DailyCheckIn(date: day, waterML: water[index], sleepHours: sleep[index], mood: moods[index])
+        }
+        return result
+    }
+}

@@ -1,0 +1,40 @@
+# ───────── Secrets & credentials: NEVER commit these ─────────
+# Firebase Admin SDK service-account keys (used only by the admin role script)
+*serviceAccount*.json
+*-firebase-adminsdk-*.json
+backend/secrets/
+secrets/
+# Environment files
+.env
+.env.*
+!.env.example
+# Apple signing material
+*.p8
+*.p12
+*.mobileprovision
+*.cer
+# App config that carries project identifiers / the Cloudinary preset name.
+# Copy from config-examples/ and fill in locally (see README > Setup).
+WellTogether/Config/GoogleService-Info.plist
+WellTogether/Config/Cloudinary.plist
+# Cloudinary API secret must never exist in this repo; guard against it anyway
+*cloudinary*secret*
+cloudinary.env
+
+# ───────── Firebase local tooling ─────────
+.firebase/
+firebase-debug.log*
+firestore-debug.log
+ui-debug.log
+backend/emulator-data/
+node_modules/
+
+# ───────── Xcode / macOS ─────────
+.DS_Store
+xcuserdata/
+*.xcuserstate
+DerivedData/
+build/
+.build/
+.swiftpm/
+*.xcworkspace/xcuserdata/

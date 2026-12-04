@@ -1,0 +1,72 @@
+import Foundation
+
+// ┌──────────────────────────────────────────────────────────────────────────┐
+// │ Recommendations & AI Wellness Assistant — models.                        │
+// │ OWNERS: Ali Hussain & Amjad Hussain (Feature 9 — the advanced feature)   │
+// │                                                                          │
+// │ SAFETY RULES from the design document — keep them true:                  │
+// │  • Suggestions are non-medical and always say WHY they were made.        │
+// │  • A suggestion is NEVER added to workout history automatically.         │
+// │  • The questionnaire never asks for medical information.                 │
+// └──────────────────────────────────────────────────────────────────────────┘
+
+enum WellnessInterest: String, Codable, CaseIterable, Identifiable, Hashable {
+    case hydration = "Hydration"
+    case sleep = "Sleep"
+    case stress = "Stress & mood"
+    case mobility = "Mobility"
+    case nutritionHabits = "Nutrition habits"
+    case dailySteps = "Daily steps"
+
+    var id: String { rawValue }
+    var title: String { rawValue }
+}
+
+struct RecommendationPreferences: Codable, Equatable {
+    var goal: FitnessGoal
+    var experience: ExperienceLevel
+    /// Minutes available per workout: 20, 30, 45 or 60.
+    var sessionMinutes: Int
+    var equipment: Set<Equipment>
+    var interests: Set<WellnessInterest>
+
+    static let sessionLengths = [20, 30, 45, 60]
+}
+
+enum RecommendationKind: String, Codable, Hashable {
+    case workout
+    case wellness
+}
+
+struct Recommendation: Identifiable, Hashable {
+    let id: String
+    let kind: RecommendationKind
+    let title: String
+    let summary: String
+    let symbol: String
+    /// Workouts only.
+    let minutes: Int?
+    /// Workouts only — ids from `WorkoutStore.exercises`.
+    let exerciseIDs: [String]
+    /// "Why this suggestion?" — which saved preferences led here.
+    let reasons: [String]
+    /// "Suggested approach" — general guidance only.
+    let approach: [String]
+}
+
+// MARK: - Assistant chat
+
+struct ChatMessage: Identifiable, Hashable {
+    enum Sender { case user, assistant }
+
+    let id = UUID()
+    let sender: Sender
+    let text: String
+    let date = Date()
+}
+
+/// The seam for the real language-model service.
+/// The prototype uses `MockAssistantService`; swap in a class that calls an LLM API later.
+protocol AssistantService {
+    func reply(to message: String, context: Recommendation?) async -> String
+}

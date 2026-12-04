@@ -1,0 +1,23 @@
+{
+  "name": "welltogether-backend",
+  "private": true,
+  "type": "module",
+  "description": "Firestore rules, emulator config, tests and admin scripts for WellTogether (Spark plan, no Cloud Functions)",
+  "scripts": {
+    "emulators": "firebase emulators:start --only auth,firestore",
+    "test:rules": "firebase emulators:exec --only firestore --project demo-welltogether-rules \"node --test tests/rules.test.mjs\"",
+    "seed": "node scripts/seed.mjs",
+    "set-role": "node scripts/set-role.mjs",
+    "emulators:keep": "firebase emulators:start --only auth,firestore --import=./emulator-data --export-on-exit=./emulator-data",
+    "verify:cloudinary": "node scripts/verify-cloudinary-preset.mjs",
+    "assign-staff": "node scripts/assign-staff.mjs"
+  },
+  "devDependencies": {
+    "@firebase/rules-unit-testing": "^4.0.1",
+    "firebase": "^11.0.0",
+    "firebase-tools": "^14.0.0"
+  },
+  "dependencies": {
+    "firebase-admin": "^13.0.0"
+  }
+}

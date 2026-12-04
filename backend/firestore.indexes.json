@@ -1,0 +1,10 @@
+{
+  "indexes": [
+    {
+      "collectionGroup": "notifications",
+      "queryScope": "COLLECTION",
+      "fields": [{ "fieldPath": "isRead", "order": "ASCENDING" }, { "fieldPath": "date", "order": "DESCENDING" }]
+    }
+  ],
+  "fieldOverrides": []
+}

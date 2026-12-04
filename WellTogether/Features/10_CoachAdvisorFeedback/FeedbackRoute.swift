@@ -1,0 +1,37 @@
+import SwiftUI
+
+/// Feature 10 · Sayed Hadi — the screens in this feature.
+/// Add a case here when you add a screen, then show it in `destination`.
+enum FeedbackRoute: FeatureRoute {
+    case inbox
+    case details(feedbackID: String)
+    case coachDashboard
+    case advisorDashboard
+    case memberProgress(memberID: String, context: StaffContext)
+    case feedbackForm(memberID: String, context: StaffContext)
+
+    @ViewBuilder var destination: some View {
+        switch self {
+        case .inbox: FeedbackInboxView()
+        case .details(let feedbackID): FeedbackDetailsView(feedbackID: feedbackID)
+        case .coachDashboard: FitnessCoachDashboardView()
+        case .advisorDashboard: AdvisorDashboardView()
+        case .memberProgress(let memberID, let context): MemberProgressView(memberID: memberID, context: context)
+        case .feedbackForm(let memberID, let context): FeedbackFormView(memberID: memberID, context: context)
+        }
+    }
+
+    static var samples: [FeedbackRoute] {
+        [
+            .inbox,
+            .details(feedbackID: "fb-1"),
+            .details(feedbackID: "fb-2"),
+            .coachDashboard,
+            .advisorDashboard,
+            .memberProgress(memberID: SocialStore.meID, context: .coach),
+            .memberProgress(memberID: SocialStore.meID, context: .advisor),
+            .feedbackForm(memberID: SocialStore.meID, context: .coach),
+            .feedbackForm(memberID: SocialStore.meID, context: .advisor),
+        ]
+    }
+}

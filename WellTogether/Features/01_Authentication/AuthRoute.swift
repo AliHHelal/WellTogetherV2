@@ -1,0 +1,34 @@
+import SwiftUI
+
+/// Feature 1 · Sayed Hadi — the screens in this feature.
+/// Add a case here when you add a screen, then show it in `destination`.
+enum AuthRoute: FeatureRoute {
+    case welcome
+    case login
+    case signUp
+    case forgotPassword
+    case fitnessGoalOnboarding
+    case experienceLevelSelection
+
+    @ViewBuilder var destination: some View {
+        switch self {
+        case .welcome: WelcomeView()
+        case .login: LoginView()
+        case .signUp: SignUpView()
+        case .forgotPassword: ForgotPasswordView()
+        case .fitnessGoalOnboarding: FitnessGoalOnboardingView()
+        case .experienceLevelSelection: ExperienceLevelSelectionView()
+        }
+    }
+
+    static var samples: [AuthRoute] {
+        [
+            .welcome,
+            .login,
+            .signUp,
+            .forgotPassword,
+            .fitnessGoalOnboarding,
+            .experienceLevelSelection,
+        ]
+    }
+}
