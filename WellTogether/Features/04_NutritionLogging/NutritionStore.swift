@@ -1,0 +1,175 @@
+import Foundation
+import Observation
+
+// ┌─────────────────────────────────────────────────────────────────────────┐
+// │ NutritionStore — food catalogue, logged entries and daily targets.      │
+// │ OWNER: Amjad Hussain (Feature 4).                                       │
+// └─────────────────────────────────────────────────────────────────────────┘
+
+enum MealCategory: String, Codable, CaseIterable, Identifiable, Hashable {
+    case breakfast = "Breakfast"
+    case lunch = "Lunch"
+    case dinner = "Dinner"
+    case snack = "Snack"
+
+    var id: String { rawValue }
+}
+
+enum PortionUnit: String, Codable, CaseIterable, Identifiable, Hashable {
+    case grams = "g"
+    case serving = "serving"
+
+    var id: String { rawValue }
+}
+
+struct Food: Identifiable, Codable, Hashable {
+    let id: String
+    let name: String
+    let servingDescription: String
+    let servingGrams: Double
+    let calories: Double
+    let protein: Double
+    let carbs: Double
+    let fat: Double
+}
+
+struct NutritionEntry: Identifiable, Codable, Hashable {
+    var id: String = UUID().uuidString
+    var foodID: String
+    var quantity: Double
+    var unit: PortionUnit
+    var meal: MealCategory
+    var date: Date
+}
+
+struct MacroTotals: Hashable {
+    var calories: Double = 0
+    var protein: Double = 0
+    var carbs: Double = 0
+    var fat: Double = 0
+}
+
+struct NutritionTargets: Codable, Hashable {
+    var calories: Double = 2000
+    var protein: Double = 120
+    var carbs: Double = 220
+    var fat: Double = 65
+}
+
+@Observable
+final class NutritionStore {
+    private static let storageKey = "nutrition.entries"
+
+    let foods: [Food] = NutritionSeed.foods
+    private(set) var entries: [NutritionEntry]
+    var targets = NutritionTargets()
+
+    init() {
+        let saved: [NutritionEntry] = Persistence.load([NutritionEntry].self, key: Self.storageKey) ?? []
+        entries = saved.isEmpty ? NutritionSeed.entries(foods: NutritionSeed.foods) : saved
+    }
+
+    func food(id: String) -> Food? { foods.first { $0.id == id } }
+    func entry(id: String) -> NutritionEntry? { entries.first { $0.id == id } }
+
+    func recentFoods(limit: Int = 5) -> [Food] {
+        var seen = Set<String>()
+        var result: [Food] = []
+        for entry in entries.sorted(by: { $0.date > $1.date }) {
+            if !seen.contains(entry.foodID), let f = food(id: entry.foodID) {
+                seen.insert(entry.foodID)
+                result.append(f)
+                if result.count >= limit { break }
+            }
+        }
+        return result
+    }
+
+    func totals(for entry: NutritionEntry) -> MacroTotals {
+        guard let f = food(id: entry.foodID) else { return MacroTotals() }
+        let factor = entry.unit == .serving ? entry.quantity : (entry.quantity / max(f.servingGrams, 1))
+        return MacroTotals(
+            calories: f.calories * factor,
+            protein: f.protein * factor,
+            carbs: f.carbs * factor,
+            fat: f.fat * factor
+        )
+    }
+
+    func entries(on date: Date) -> [NutritionEntry] {
+        entries.filter { $0.date.isSameDay(as: date) }
+    }
+
+    func totals(on date: Date) -> MacroTotals {
+        entries(on: date).reduce(into: MacroTotals()) { acc, entry in
+            let t = totals(for: entry)
+            acc.calories += t.calories
+            acc.protein += t.protein
+            acc.carbs += t.carbs
+            acc.fat += t.fat
+        }
+    }
+
+    var todayCalories: Double { totals(on: Date()).calories }
+
+    /// Distinct days with at least one food entry (used for the Food Logger badge).
+    var daysLogged: Int { Set(entries.map { $0.date.dayKey }).count }
+
+    func add(_ entry: NutritionEntry) {
+        entries.append(entry)
+        Persistence.save(entries, key: Self.storageKey)
+    }
+
+    func update(_ entry: NutritionEntry) {
+        if let index = entries.firstIndex(where: { $0.id == entry.id }) {
+            entries[index] = entry
+            Persistence.save(entries, key: Self.storageKey)
+        }
+    }
+
+    func remove(id: String) {
+        entries.removeAll { $0.id == id }
+        Persistence.save(entries, key: Self.storageKey)
+    }
+}
+
+// MARK: - Seed data
+
+enum NutritionSeed {
+    static let foods: [Food] = [
+        Food(id: "food-oats", name: "Oats with milk", servingDescription: "1 bowl", servingGrams: 250, calories: 320, protein: 12, carbs: 48, fat: 8),
+        Food(id: "food-egg", name: "Boiled egg", servingDescription: "1 large", servingGrams: 50, calories: 78, protein: 6, carbs: 1, fat: 5),
+        Food(id: "food-banana", name: "Banana", servingDescription: "1 medium", servingGrams: 118, calories: 105, protein: 1, carbs: 27, fat: 0),
+        Food(id: "food-chicken-rice", name: "Chicken & rice", servingDescription: "1 plate", servingGrams: 400, calories: 540, protein: 38, carbs: 62, fat: 14),
+        Food(id: "food-salad", name: "Chicken salad", servingDescription: "1 bowl", servingGrams: 300, calories: 310, protein: 28, carbs: 14, fat: 16),
+        Food(id: "food-yogurt", name: "Greek yogurt", servingDescription: "1 cup", servingGrams: 200, calories: 130, protein: 17, carbs: 8, fat: 4),
+        Food(id: "food-dates", name: "Dates", servingDescription: "3 pieces", servingGrams: 70, calories: 200, protein: 2, carbs: 54, fat: 0),
+        Food(id: "food-fish", name: "Grilled fish & veg", servingDescription: "1 plate", servingGrams: 380, calories: 420, protein: 40, carbs: 22, fat: 18),
+        Food(id: "food-almonds", name: "Almonds", servingDescription: "1 handful", servingGrams: 30, calories: 175, protein: 6, carbs: 6, fat: 15),
+    ]
+
+    /// Today totals ≈ 1,220 kcal (matches the design doc). The previous five days are filled in too.
+    static func entries(foods: [Food]) -> [NutritionEntry] {
+        let today = Date()
+        var list: [NutritionEntry] = []
+
+        func add(_ food: String, _ meal: MealCategory, daysAgo: Int, servings: Double = 1) {
+            list.append(NutritionEntry(foodID: food, quantity: servings, unit: .serving, meal: meal, date: today.daysAgo(daysAgo)))
+        }
+
+        // Today: 320 + 78 + 540 + 130 + 175 ≈ 1,243 → close to 1,220 target in the mockup.
+        add("food-oats", .breakfast, daysAgo: 0)
+        add("food-chicken-rice", .lunch, daysAgo: 0)
+        add("food-yogurt", .snack, daysAgo: 0)
+        add("food-banana", .snack, daysAgo: 0)
+        add("food-egg", .breakfast, daysAgo: 0)
+
+        for day in 1...5 {
+            add("food-oats", .breakfast, daysAgo: day)
+            add(day % 2 == 0 ? "food-salad" : "food-chicken-rice", .lunch, daysAgo: day)
+            add("food-fish", .dinner, daysAgo: day)
+            if day % 2 == 1 { add("food-almonds", .snack, daysAgo: day) }
+        }
+        return list
+    }
+}

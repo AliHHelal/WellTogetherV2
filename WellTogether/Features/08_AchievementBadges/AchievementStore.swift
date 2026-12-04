@@ -1,0 +1,82 @@
+import Foundation
+import Observation
+
+// ┌──────────────────────────────────────────────────────────────────────────┐
+// │ AchievementStore — remembers WHEN each badge was earned.                 │
+// │ OWNER: Ali Hussain (Feature 8)                                           │
+// │                                                                          │
+// │ Progress is always derived live from `AppEnvironment.badgeInputs`.       │
+// │ After you save something that could unlock a badge (workout, post, …)    │
+// │ call `env.refreshBadges()` so the date is stored and a notification is   │
+// │ posted.                                                                  │
+// └──────────────────────────────────────────────────────────────────────────┘
+
+@Observable
+final class AchievementStore {
+    private(set) var earnedDates: [String: Date]
+
+    /// Filter on the Achievements Dashboard. History's "Browse Locked Badges" sets it to `.locked`.
+    var dashboardFilter: BadgeFilter = .all
+
+    private static let key = "achievements.earned"
+
+    init() {
+        if let saved = Persistence.load([String: Date].self, key: Self.key) {
+            earnedDates = saved
+        } else {
+            // First launch: three badges already earned, to match the design (First Workout,
+            // 7-Day Streak, Hydration Hero).
+            let today = Date().startOfDay
+            earnedDates = [
+                "first_workout": today.daysAgo(12),
+                "streak_7": today.daysAgo(6),
+                "hydration_hero": today.daysAgo(3),
+            ]
+            Persistence.save(earnedDates, key: Self.key)
+        }
+    }
+
+    // MARK: Reading
+
+    func status(for badge: BadgeDefinition, inputs: BadgeInputs) -> BadgeStatus {
+        let current = inputs[badge.metric]
+        let met = current >= badge.target
+        let stored = earnedDates[badge.id]
+        // If the condition is met but we haven't recorded it yet, treat it as earned today.
+        let earned = met || stored != nil
+        let date = earned ? (stored ?? Date().startOfDay) : nil
+        return BadgeStatus(badge: badge, current: current, isEarned: earned, earnedDate: date)
+    }
+
+    func statuses(inputs: BadgeInputs) -> [BadgeStatus] {
+        BadgeCatalog.all.map { status(for: $0, inputs: inputs) }
+    }
+
+    func status(forID id: String, inputs: BadgeInputs) -> BadgeStatus? {
+        BadgeCatalog.badge(id: id).map { status(for: $0, inputs: inputs) }
+    }
+
+    func earned(inputs: BadgeInputs) -> [BadgeStatus] {
+        statuses(inputs: inputs)
+            .filter { $0.isEarned }
+            .sorted { ($0.earnedDate ?? .distantPast) > ($1.earnedDate ?? .distantPast) }
+    }
+
+    // MARK: Writing
+
+    /// Stores the earned date for any badge whose condition is now met. Returns the NEW ones.
+    @discardableResult
+    func refresh(inputs: BadgeInputs) -> [BadgeDefinition] {
+        var newlyEarned: [BadgeDefinition] = []
+        for badge in BadgeCatalog.all where earnedDates[badge.id] == nil {
+            if inputs[badge.metric] >= badge.target {
+                earnedDates[badge.id] = Date().startOfDay
+                newlyEarned.append(badge)
+            }
+        }
+        if !newlyEarned.isEmpty {
+            Persistence.save(earnedDates, key: Self.key)
+        }
+        return newlyEarned
+    }
+}

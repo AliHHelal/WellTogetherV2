@@ -1,0 +1,122 @@
+import SwiftUI
+import Observation
+
+/// Holds every store in the app. Created once in `WellTogetherApp`.
+///
+/// Views read what they need with `@Environment`:
+///
+///     @Environment(WorkoutStore.self) private var workouts
+///     @Environment(Router.self) private var router
+///
+/// Each store has an OWNER (see the header of its file). You can extend your own store freely;
+/// please ask the owner before changing someone else's.
+@Observable
+final class AppEnvironment {
+
+    // Core
+    let session: SessionStore
+    let router: Router
+
+    // Feature 12 — Ali
+    let profile: ProfileStore
+    let settings: SettingsStore
+    let notifications: NotificationStore
+    // Feature 3 — Ali
+    let wellness: WellnessStore
+    // Feature 8 — Ali
+    let achievements: AchievementStore
+    // Feature 9 — Ali & Amjad
+    let recommendations: RecommendationStore
+
+    // Feature 2 & 4 — Amjad
+    let workouts: WorkoutStore
+    let nutrition: NutritionStore
+    // Feature 7 & 10 — Sayed
+    let social: SocialStore
+    let feedback: FeedbackStore
+    // Feature 5, 6 & 11 — Hussain
+    let challenges: ChallengeStore
+    let community: CommunityStore
+    let moderation: ModerationStore
+
+    init() {
+        let session = SessionStore()
+        self.session = session
+        self.router = Router(session: session)
+
+        let profile = ProfileStore()
+        self.profile = profile
+        let settings = SettingsStore()
+        self.settings = settings
+        let notifications = NotificationStore()
+        notifications.settings = settings
+        self.notifications = notifications
+
+        self.wellness = WellnessStore()
+        self.achievements = AchievementStore()
+        self.recommendations = RecommendationStore(profile: profile.profile)
+
+        self.workouts = WorkoutStore()
+        self.nutrition = NutritionStore()
+        self.social = SocialStore()
+        self.feedback = FeedbackStore()
+        self.challenges = ChallengeStore()
+        self.community = CommunityStore()
+        self.moderation = ModerationStore()
+    }
+
+    // MARK: Badges
+
+    /// The numbers badge conditions are checked against. Add a metric here if you add a badge.
+    var badgeInputs: BadgeInputs {
+        BadgeInputs(values: [
+            .workoutsTotal: workouts.sessions.count,
+            .workoutsThisWeek: workouts.sessionsThisWeek.count,
+            .waterDaysMet: wellness.daysMet(.water),
+            .sleepDaysMet: wellness.daysMet(.sleep),
+            .checkInStreak: wellness.checkInStreak,
+            .groupsJoined: community.joinedGroupIDs.count,
+            .groupPosts: community.myPostCount,
+            .friendsCount: social.friendIDs.count,
+            .mealDaysLogged: nutrition.daysLogged,
+            .goalsCreated: wellness.customGoalCount,
+        ])
+    }
+
+    /// Re-checks badge conditions, remembers the earned date, and posts a notification for new badges.
+    /// Call it after saving a workout, a check-in, a post, joining a group, etc.
+    func refreshBadges() {
+        let newlyEarned = achievements.refresh(inputs: badgeInputs)
+        for badge in newlyEarned {
+            notifications.add(AppNotification(
+                kind: .badgeEarned,
+                title: "Badge earned: \(badge.title)",
+                body: badge.summary,
+                targetID: badge.id
+            ))
+        }
+    }
+}
+
+extension View {
+    /// Puts every store into the SwiftUI environment.
+    func injectStores(_ env: AppEnvironment) -> some View {
+        self
+            .environment(env)
+            .environment(env.session)
+            .environment(env.router)
+            .environment(env.profile)
+            .environment(env.settings)
+            .environment(env.notifications)
+            .environment(env.wellness)
+            .environment(env.achievements)
+            .environment(env.recommendations)
+            .environment(env.workouts)
+            .environment(env.nutrition)
+            .environment(env.social)
+            .environment(env.feedback)
+            .environment(env.challenges)
+            .environment(env.community)
+            .environment(env.moderation)
+    }
+}

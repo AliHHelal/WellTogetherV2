@@ -1,0 +1,398 @@
+import Foundation
+import Observation
+
+// ┌──────────────────────────────────────────────────────────────────────────┐
+// │ SocialStore — people directory, friends, friend requests, posts.         │
+// │ OWNER: Sayed Hadi (Feature 7).                                           │
+// │ Foundation written by Ali because Search Users + Friend Requests         │
+// │ (Feature 12) and "Share Achievement" (Feature 8) already need it.        │
+// │                                                                          │
+// │ RULES                                                                    │
+// │  • Everything is saved with `Persistence` (key `wt.social.v1`).          │
+// │  • Group posts (`audience == .group` or a `groupID`) NEVER appear in the │
+// │    main feed. They only appear in that group's feed, which merges        │
+// │    `posts` where `groupID` is set (CommunityStore.feed(for:socialPosts:))│
+// │  • Public profiles expose public posts + public badges only — never      │
+// │    workout logs, meal diaries or wellness check-ins.                     │
+// │  • Posts an admin removed are filtered by the screens with               │
+// │    `ModerationStore.isRemoved(_:)` (pass it as `isHidden`).              │
+// └──────────────────────────────────────────────────────────────────────────┘
+
+/// Another member's PUBLIC identity. Private logs are never part of this.
+struct Member: Identifiable, Codable, Hashable {
+    let id: String
+    var displayName: String
+    var bio: String
+}
+
+enum FriendStatus: Hashable {
+    case none
+    case friends
+    case requestSent        // I sent one — pending
+    case requestReceived    // they sent me one
+}
+
+struct FriendRequest: Identifiable, Codable, Hashable {
+    enum Direction: String, Codable, Hashable { case incoming, outgoing }
+
+    var id: String = UUID().uuidString
+    var memberID: String
+    var direction: Direction
+    var date: Date = Date()
+}
+
+enum PostAudience: String, Codable, CaseIterable, Identifiable, Hashable {
+    case friends = "Friends"
+    case group = "Group"
+    case publicPost = "Public"
+
+    var id: String { rawValue }
+}
+
+/// What the Create Post screen opens with. Other features fill it in to "share" something:
+///   • Achievement Badges → `PostDraft(text: "...", attachedBadgeID: badge.id)`
+///   • Progress Analytics → `PostDraft(text: "...", attachedWorkoutID: session.id)`
+///   • Challenge Results  → `PostDraft(text: "...", challengeID: id)`
+///   • Group Feed         → `PostDraft(audience: .group, groupID: group.id)` (audience locked to Group)
+struct PostDraft: Hashable {
+    var text: String = ""
+    var audience: PostAudience = .friends
+    var attachedWorkoutID: String? = nil
+    var attachedBadgeID: String? = nil
+    var groupID: String? = nil
+    var challengeID: String? = nil
+}
+
+struct PostComment: Identifiable, Codable, Hashable {
+    var id: String = UUID().uuidString
+    var authorID: String
+    var text: String
+    var date: Date = Date()
+}
+
+/// The public numbers of a workout on a post (no notes, no private data).
+/// Used for other members' posts; MY posts read the live session from WorkoutStore via `attachedWorkoutID`.
+struct SharedWorkout: Codable, Hashable {
+    var name: String
+    var durationMinutes: Int
+    var sets: Int
+    var volumeKg: Double
+}
+
+struct Post: Identifiable, Codable, Hashable {
+    var id: String = UUID().uuidString
+    var authorID: String
+    var text: String
+    var date: Date = Date()
+    var audience: PostAudience = .friends
+    var attachedWorkoutID: String? = nil
+    var attachedBadgeID: String? = nil
+    var groupID: String? = nil
+    var likedByMe: Bool = false
+    var likeCount: Int = 0
+    var comments: [PostComment] = []
+    // Added by Feature 7. All optional so posts saved earlier (also by CommunityStore) still decode.
+    var challengeID: String? = nil
+    var sharedWorkout: SharedWorkout? = nil
+    var hasImage: Bool? = nil
+
+    /// Group posts live in their group's feed only.
+    var isGroupPost: Bool { audience == .group || groupID != nil }
+}
+
+enum SocialError: Error, Equatable, LocalizedError {
+    case emptyText
+    case textTooLong(limit: Int)
+    case missingGroup
+    case postNotFound
+    case notAllowed
+
+    var errorDescription: String? {
+        switch self {
+        case .emptyText: return "Write something before posting."
+        case .textTooLong(let limit): return "Keep it to \(limit) characters or fewer."
+        case .missingGroup: return "Choose a group for this post."
+        case .postNotFound: return "This post is no longer available."
+        case .notAllowed: return "You can only change your own posts."
+        }
+    }
+}
+
+@Observable
+final class SocialStore {
+    /// The signed-in member (same id as `CommunityStore.meID` and `ChallengeStore.meID`).
+    static let meID = "me"
+    static let maxPostLength = 500
+    static let maxCommentLength = 300
+
+    private(set) var directory: [Member]
+    private(set) var friendIDs: Set<String>
+    private(set) var requests: [FriendRequest]
+    private(set) var posts: [Post]
+    /// Comments added to posts this store does not own (e.g. CommunityStore's demo group posts).
+    private(set) var extraComments: [String: [PostComment]]
+
+    private static let key = "social.v1"
+
+    private struct Snapshot: Codable {
+        var friendIDs: Set<String>
+        var requests: [FriendRequest]
+        var posts: [Post]
+        var extraComments: [String: [PostComment]]
+    }
+
+    init() {
+        directory = SocialSeed.members
+        if let saved = Persistence.load(Snapshot.self, key: Self.key) {
+            friendIDs = saved.friendIDs
+            requests = saved.requests
+            posts = saved.posts
+            extraComments = saved.extraComments
+        } else {
+            friendIDs = ["u-omar", "u-sara", "u-noor"]
+            requests = [
+                FriendRequest(id: "fr-1", memberID: "u-yousif", direction: .incoming, date: Date().daysAgo(1)),
+                FriendRequest(id: "fr-2", memberID: "u-layla", direction: .incoming, date: Date().daysAgo(2)),
+                FriendRequest(id: "fr-3", memberID: "u-hamad", direction: .outgoing, date: Date().daysAgo(1)),
+            ]
+            posts = SocialSeed.posts()
+            extraComments = [:]
+        }
+    }
+
+    // MARK: Directory
+
+    func member(id: String) -> Member? { directory.first { $0.id == id } }
+    func name(of id: String) -> String { member(id: id)?.displayName ?? "Member" }
+
+    /// "@omar_a" — derived from the display name (same rule as `UserProfile.handle`).
+    func handle(of id: String) -> String {
+        let parts = name(of: id).lowercased().split(separator: " ").map(String.init)
+        let base = parts.first ?? "member"
+        let tail = parts.dropFirst().first?.prefix(1) ?? ""
+        return "@" + (tail.isEmpty ? base : "\(base)_\(tail)")
+    }
+
+    // MARK: Friends & requests
+
+    var friends: [Member] { directory.filter { friendIDs.contains($0.id) } }
+    var incomingRequests: [FriendRequest] { requests.filter { $0.direction == .incoming } }
+    var outgoingRequests: [FriendRequest] { requests.filter { $0.direction == .outgoing } }
+
+    func status(for memberID: String) -> FriendStatus {
+        if friendIDs.contains(memberID) { return .friends }
+        if requests.contains(where: { $0.memberID == memberID && $0.direction == .outgoing }) { return .requestSent }
+        if requests.contains(where: { $0.memberID == memberID && $0.direction == .incoming }) { return .requestReceived }
+        return .none
+    }
+
+    func incomingRequest(from memberID: String) -> FriendRequest? {
+        requests.first { $0.memberID == memberID && $0.direction == .incoming }
+    }
+
+    /// Sends ONE request. Does nothing if there's already a friendship or a pending request either way.
+    func sendRequest(to memberID: String) {
+        guard memberID != Self.meID, status(for: memberID) == .none else { return }
+        requests.append(FriendRequest(memberID: memberID, direction: .outgoing))
+        persist()
+    }
+
+    func cancelRequest(to memberID: String) {
+        requests.removeAll { $0.memberID == memberID && $0.direction == .outgoing }
+        persist()
+    }
+
+    func accept(requestID: String) {
+        guard let request = requests.first(where: { $0.id == requestID && $0.direction == .incoming }) else { return }
+        friendIDs.insert(request.memberID)
+        requests.removeAll { $0.id == requestID }
+        persist()
+    }
+
+    /// Removes only this request.
+    func decline(requestID: String) {
+        requests.removeAll { $0.id == requestID }
+        persist()
+    }
+
+    func removeFriend(_ memberID: String) {
+        friendIDs.remove(memberID)
+        persist()
+    }
+
+    // MARK: Posts — reading
+
+    func post(id: String) -> Post? { posts.first { $0.id == id } }
+
+    /// The main social feed, newest first: my posts, my friends' posts and public posts.
+    /// Group posts are NEVER included (they belong to their Group Feed).
+    /// - Parameters:
+    ///   - viewerID: who is looking (the friend list is the signed-in member's).
+    ///   - filterAuthorID: only this member's posts ("View Shared Posts" on a public profile).
+    ///   - isHidden: posts an admin removed — pass `moderation.isRemoved`.
+    func feed(for viewerID: String = SocialStore.meID,
+              filterAuthorID: String? = nil,
+              isHidden: (String) -> Bool = { _ in false }) -> [Post] {
+        posts
+            .filter { !$0.isGroupPost }
+            .filter { canSee($0, viewerID: viewerID) }
+            .filter { filterAuthorID == nil || $0.authorID == filterAuthorID }
+            .filter { !isHidden($0.id) }
+            .sorted { $0.date > $1.date }
+    }
+
+    /// Only a member's PUBLIC, non-group posts (Public User Profile).
+    func publicPosts(of memberID: String, isHidden: (String) -> Bool = { _ in false }) -> [Post] {
+        posts
+            .filter { $0.authorID == memberID && $0.audience == .publicPost && !$0.isGroupPost && !isHidden($0.id) }
+            .sorted { $0.date > $1.date }
+    }
+
+    func myPosts(isHidden: (String) -> Bool = { _ in false }) -> [Post] {
+        feed(for: Self.meID, filterAuthorID: Self.meID, isHidden: isHidden)
+    }
+
+    /// Badges a member chose to show publicly (demo data). Never goal progress or logs.
+    func publicBadgeIDs(of memberID: String) -> [String] {
+        SocialSeed.publicBadges[memberID] ?? []
+    }
+
+    /// Post comments plus any comments kept here for posts owned by another store.
+    func comments(for post: Post) -> [PostComment] {
+        (post.comments + (extraComments[post.id] ?? [])).sorted { $0.date < $1.date }
+    }
+
+    private func canSee(_ post: Post, viewerID: String) -> Bool {
+        if post.authorID == viewerID { return true }
+        switch post.audience {
+        case .publicPost: return true
+        case .friends: return viewerID == Self.meID && friendIDs.contains(post.authorID)
+        case .group: return false
+        }
+    }
+
+    // MARK: Posts — writing
+
+    /// Validates and publishes a post. Text is required (1…500 characters after trimming).
+    /// A draft with a `groupID` always becomes a Group post.
+    @discardableResult
+    func createPost(from draft: PostDraft, authorID: String, sharedWorkout: SharedWorkout? = nil) throws -> Post {
+        let text = draft.text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else { throw SocialError.emptyText }
+        guard text.count <= Self.maxPostLength else { throw SocialError.textTooLong(limit: Self.maxPostLength) }
+
+        let audience: PostAudience = draft.groupID != nil ? .group : draft.audience
+        if audience == .group && draft.groupID == nil { throw SocialError.missingGroup }
+
+        let post = Post(id: "post-" + UUID().uuidString.prefix(8).lowercased(),
+                        authorID: authorID, text: text, date: Date(), audience: audience,
+                        attachedWorkoutID: draft.attachedWorkoutID, attachedBadgeID: draft.attachedBadgeID,
+                        groupID: audience == .group ? draft.groupID : nil,
+                        challengeID: draft.challengeID, sharedWorkout: sharedWorkout)
+        posts.append(post)
+        persist()
+        return post
+    }
+
+    /// Image placeholder flag (no real upload in demo mode).
+    func setImagePlaceholder(_ on: Bool, for postID: String) {
+        guard let index = posts.firstIndex(where: { $0.id == postID }) else { return }
+        posts[index].hasImage = on ? true : nil
+        persist()
+    }
+
+    /// Like / unlike one of this store's posts. (Group demo posts are liked through CommunityStore.)
+    func toggleLike(_ postID: String) {
+        guard let index = posts.firstIndex(where: { $0.id == postID }) else { return }
+        posts[index].likedByMe.toggle()
+        posts[index].likeCount = max(0, posts[index].likeCount + (posts[index].likedByMe ? 1 : -1))
+        persist()
+    }
+
+    /// Adds a comment (1…300 characters). Works for this store's posts and for group demo posts.
+    @discardableResult
+    func addComment(_ text: String, to postID: String, authorID: String = SocialStore.meID) throws -> PostComment {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { throw SocialError.emptyText }
+        guard trimmed.count <= Self.maxCommentLength else { throw SocialError.textTooLong(limit: Self.maxCommentLength) }
+
+        let comment = PostComment(id: "c-" + UUID().uuidString.prefix(8).lowercased(), authorID: authorID, text: trimmed)
+        if let index = posts.firstIndex(where: { $0.id == postID }) {
+            posts[index].comments.append(comment)
+        } else {
+            extraComments[postID, default: []].append(comment)
+        }
+        persist()
+        return comment
+    }
+
+    /// Deletes one of MY posts. Returns false for someone else's post.
+    @discardableResult
+    func deleteOwnPost(_ postID: String) -> Bool {
+        guard let post = post(id: postID), post.authorID == Self.meID else { return false }
+        posts.removeAll { $0.id == postID }
+        extraComments[postID] = nil
+        persist()
+        return true
+    }
+
+    // MARK: Saving
+
+    private func persist() {
+        Persistence.save(Snapshot(friendIDs: friendIDs, requests: requests, posts: posts, extraComments: extraComments),
+                         key: Self.key)
+    }
+}
+
+// MARK: - Seed data
+
+enum SocialSeed {
+    static let members: [Member] = [
+        Member(id: "u-omar", displayName: "Omar Ali", bio: "Runner and weekend cyclist."),
+        Member(id: "u-sara", displayName: "Sara Khalid", bio: "Yoga in the morning, lifting in the evening."),
+        Member(id: "u-noor", displayName: "Noor Hasan", bio: "Trying to hit 10k steps every day."),
+        Member(id: "u-yousif", displayName: "Yousif Ahmed", bio: "New to the gym — all tips welcome!"),
+        Member(id: "u-layla", displayName: "Layla Mahmood", bio: "Hydration queen."),
+        Member(id: "u-hamad", displayName: "Hamad Saleh", bio: "Powerlifting and coffee."),
+        Member(id: "u-mariam", displayName: "Mariam Jaber", bio: "Beginner swimmer."),
+        Member(id: "u-khalil", displayName: "Khalil Fakhro", bio: "Football on Thursdays."),
+    ]
+
+    /// Public achievements only (badge ids from `BadgeCatalog`).
+    static let publicBadges: [String: [String]] = [
+        "u-omar": ["first_workout", "streak_7", "three_in_week"],
+        "u-sara": ["first_workout", "workout_regular", "team_player"],
+        "u-noor": ["hydration_hero", "rested"],
+        "u-layla": ["streak_7", "hydration_hero", "first_workout"],
+        "u-hamad": ["first_workout", "workout_regular"],
+        "u-mariam": ["first_workout"],
+        "u-khalil": ["community_starter"],
+    ]
+
+    static func posts() -> [Post] {
+        let now = Date()
+        func hoursAgo(_ h: Double) -> Date { now.addingTimeInterval(-h * 3600) }
+        return [
+            Post(id: "post-1", authorID: "u-omar", text: "Finished my first 5 km this week! 🎉",
+                 date: hoursAgo(3), audience: .friends, likeCount: 4,
+                 comments: [PostComment(id: "pc-1", authorID: "u-sara", text: "Amazing pace, well done!", date: hoursAgo(2))]),
+            Post(id: "post-2", authorID: "u-sara", text: "Leg day done. Who's joining the step challenge?",
+                 date: hoursAgo(26), audience: .friends, likeCount: 7,
+                 sharedWorkout: SharedWorkout(name: "Leg Day", durationMinutes: 40, sets: 12, volumeKg: 3120)),
+            Post(id: "post-3", authorID: "u-noor", text: "Drinking more water has helped my sleep a lot.",
+                 date: hoursAgo(50), audience: .publicPost, likeCount: 3),
+            Post(id: "post-4", authorID: "u-layla", text: "New personal best on squats today! Slow and steady wins.",
+                 date: hoursAgo(1), audience: .publicPost, likeCount: 14,
+                 comments: [PostComment(id: "pc-2", authorID: "u-omar", text: "Great depth! Keep it up.", date: hoursAgo(0.5))],
+                 sharedWorkout: SharedWorkout(name: "Full body A", durationMinutes: 30, sets: 9, volumeKg: 2340)),
+            // Mine — attached to the same saved session Workout History shows ("ws-1").
+            Post(id: "post-5", authorID: SocialStore.meID, text: "Strength session done. Small steps, every week.",
+                 date: hoursAgo(5), audience: .friends, attachedWorkoutID: "ws-1", likeCount: 2),
+            // Friends-only post from someone who is NOT my friend: never visible in my feed.
+            Post(id: "post-6", authorID: "u-hamad", text: "Deadlift triple at 180 kg today.",
+                 date: hoursAgo(8), audience: .friends, likeCount: 9),
+            Post(id: "post-7", authorID: "u-mariam", text: "Swam 10 lengths without stopping for the first time.",
+                 date: hoursAgo(72), audience: .publicPost, likeCount: 6),
+        ]
+    }
+}

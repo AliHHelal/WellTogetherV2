@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- Cloudinary dashboard > Product Environment > Cloud name -->
+	<key>CloudName</key>
+	<string>REPLACE_ME</string>
+	<!-- Settings > Upload > Upload presets. Must be an UNSIGNED preset. -->
+	<key>UploadPreset</key>
+	<string>REPLACE_ME</string>
+</dict>
+</plist>
