@@ -2,6 +2,7 @@ import SwiftUI
 
 // Welcome — Feature 1
 // OWNER: Sayed Hadi
+// Design: Figma "Welcome_Sayed_202401416".
 // ----------------------------------------------------------------------------
 //
 // SPEC (design document, page 18):
@@ -19,18 +20,65 @@ import SwiftUI
 //   • Sign Up button — Opens new-member registration → Sign Up.
 //   • Role-based access note — Explains that coach, advisor and admin access
 //     is assigned and that new public accounts are always members.
-//
-// HOW TO BUILD THIS SCREEN:
-//   1. Wrap the content in WTScreen(title:) { … } and use the components in Core/Components.
-//   2. Read data from your stores with @Environment (see AppEnvironment).
-//   3. Navigate with router.push(.feature(.screen)) — routes live in this feature's *Route.swift.
-//   4. Keep logic in a ViewModel / repository (see docs/TEAM_GUIDE.md), not in the view.
-//   5. Replace the ScreenPlaceholder below with your real UI.
 
 struct WelcomeView: View {
+    @Environment(Router.self) private var router
 
     var body: some View {
-        ScreenPlaceholder(title: "Welcome", feature: "Feature 1", owner: "Sayed Hadi",
-                          summary: "The public entry screen. It shows the app name, a short value statement and two clear paths: Login for existing members and Sign Up for new members. Text-led layout with no clutter.")
+        WTScreen(title: "WellTogether", subtitle: "Social Fitness & Wellness Platform") {
+            Image("LaunchLogo")
+                .resizable()
+                .scaledToFit()
+                .frame(width: 56, height: 56)
+                .accessibilityHidden(true)
+        } content: {
+            VStack(alignment: .leading, spacing: WTSpace.m) {
+                Text("Build healthier habits together")
+                    .wtHeading()
+                    .padding(.top, WTSpace.s)
+
+                valueStatement(symbol: "flame.fill", tint: WTColor.orange,
+                               title: "Build healthier habits together",
+                               text: "Track workouts, everyday wellness and meals. Connect with friends and qualified support.")
+                valueStatement(symbol: "target", tint: WTColor.lime,
+                               title: "One place for your progress",
+                               text: "Workout logging • Wellness goals • Nutrition diary • Social support")
+
+                HStack(alignment: .top, spacing: 10) {
+                    Image(systemName: "checkmark.shield.fill")
+                        .foregroundStyle(WTColor.violet)
+                        .accessibilityHidden(true)
+                    Text("Coach, advisor and admin access is assigned. New public accounts are always members.")
+                        .font(.footnote)
+                        .foregroundStyle(WTColor.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .padding(.top, WTSpace.s)
+                .accessibilityElement(children: .combine)
+            }
+        }
+        .safeAreaInset(edge: .bottom) {
+            WTBottomBar {
+                PrimaryButton(title: "Login") { router.push(.auth(.login)) }
+                    .accessibilityHint("Sign in to an existing account")
+                SecondaryButton(title: "Sign Up") { router.push(.auth(.signUp)) }
+                    .accessibilityHint("Create a new member account")
+            }
+        }
+        .wtBackPillIfPushed("Back", route: .auth(.welcome))
+    }
+
+    private func valueStatement(symbol: String, tint: Color, title: String, text: String) -> some View {
+        WTCard {
+            HStack(alignment: .top, spacing: 14) {
+                IconTile(systemName: symbol, tint: tint)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(title).font(.body.weight(.semibold)).foregroundStyle(WTColor.textPrimary)
+                    Text(text).wtSecondaryText().fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: 0)
+            }
+        }
+        .accessibilityElement(children: .combine)
     }
 }

@@ -2,7 +2,7 @@ import SwiftUI
 
 // Exercise Library — Feature 2
 // OWNER: Amjad Hussain
-// -----------------------------------------------------------------------------
+// ----------------------------------------------------------------------------
 //
 // SPEC (design document, page 25):
 //   A searchable list of exercises with muscle-group filters and visible
@@ -15,115 +15,20 @@ import SwiftUI
 //   • Muscle group filter — Filters results by primary muscle group.
 //   • Exercise rows with checkboxes — The checkbox selects or deselects the
 //     exercise; the name opens its instructions → Exercise Details.
-//   • Use Selected Exercises (N) — Creates a session from the chosen exercises
+//   • Use Selected Exercises (3) — Creates a session from the chosen exercises
 //     → Active Workout.
+//
+// HOW TO BUILD THIS SCREEN:
+//   1. Wrap the content in WTScreen(title:) { … } and use the components in Core/Components.
+//   2. Read data from your stores with @Environment (see AppEnvironment).
+//   3. Navigate with router.push(.feature(.screen)) — routes live in this feature's *Route.swift.
+//   4. Keep logic in a ViewModel / repository (see docs/TEAM_GUIDE.md), not in the view.
+//   5. Replace the ScreenPlaceholder below with your real UI.
 
 struct ExerciseLibraryView: View {
-    @Environment(WorkoutStore.self) private var workouts
-    @Environment(Router.self) private var router
-    @State private var vm = ExerciseLibraryViewModel()
-
-    private var filtered: [Exercise] { vm.filteredExercises(from: workouts) }
 
     var body: some View {
-        WTScreen(title: "Exercise Library", subtitle: "Select exercises for your session") {
-            WTSearchField(text: $vm.searchText, prompt: "Search exercises")
-
-            VStack(alignment: .leading, spacing: WTSpace.s) {
-                SectionLabel("Muscle Group")
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: WTSpace.s) {
-                        SelectableChip(title: "All", isSelected: vm.selectedMuscleGroup == nil) {
-                            vm.selectedMuscleGroup = nil
-                        }
-                        ForEach(MuscleGroup.allCases) { group in
-                            SelectableChip(title: group.rawValue, isSelected: vm.selectedMuscleGroup == group) {
-                                vm.selectedMuscleGroup = (vm.selectedMuscleGroup == group) ? nil : group
-                            }
-                        }
-                    }
-                }
-
-                SectionLabel("Equipment")
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: WTSpace.s) {
-                        SelectableChip(title: "Any", isSelected: vm.selectedEquipment == nil) {
-                            vm.selectedEquipment = nil
-                        }
-                        ForEach(Equipment.allCases) { eq in
-                            SelectableChip(title: eq.title, isSelected: vm.selectedEquipment == eq) {
-                                vm.selectedEquipment = (vm.selectedEquipment == eq) ? nil : eq
-                            }
-                        }
-                    }
-                }
-            }
-
-            if filtered.isEmpty {
-                EmptyStateView(
-                    systemImage: "magnifyingglass",
-                    title: "No matching exercises",
-                    message: "Try clearing your search or changing the muscle group and equipment filters."
-                )
-            } else {
-                VStack(spacing: WTSpace.s) {
-                    ForEach(filtered) { exercise in
-                        let isSelected = vm.selectedIDs.contains(exercise.id)
-                        WTCard(padding: 12) {
-                            HStack(spacing: WTSpace.m) {
-                                Button {
-                                    vm.toggle(exercise.id)
-                                } label: {
-                                    Image(systemName: isSelected ? "checkmark.square.fill" : "square")
-                                        .font(.title3)
-                                        .foregroundStyle(isSelected ? WTColor.orange : WTColor.textMuted)
-                                        .frame(minWidth: 44, minHeight: 44)
-                                }
-                                .buttonStyle(.plain)
-                                .accessibilityLabel(isSelected ? "Deselect \(exercise.name)" : "Select \(exercise.name)")
-
-                                Button {
-                                    router.push(.workout(.exerciseDetails(exerciseID: exercise.id)))
-                                } label: {
-                                    HStack {
-                                        VStack(alignment: .leading, spacing: 2) {
-                                            Text(exercise.name)
-                                                .font(.headline)
-                                                .foregroundStyle(WTColor.textPrimary)
-                                            Text("\(exercise.muscleGroup.rawValue) · \(exercise.equipment.title) · \(exercise.level.title)")
-                                                .wtSecondaryText()
-                                        }
-                                        Spacer()
-                                        Image(systemName: "chevron.right")
-                                            .font(.caption.weight(.semibold))
-                                            .foregroundStyle(WTColor.textMuted)
-                                    }
-                                    .frame(minHeight: 44)
-                                    .contentShape(Rectangle())
-                                }
-                                .buttonStyle(.plain)
-                            }
-                        }
-                    }
-                }
-            }
-        }
-        .safeAreaInset(edge: .bottom) {
-            WTBottomBar {
-                if vm.selectedIDs.isEmpty {
-                    SecondaryButton(title: "Back to Workout") {
-                        vm.cancelAndBack(store: workouts, router: router)
-                    }
-                } else {
-                    PrimaryButton(title: "Use Selected Exercises (\(vm.selectedIDs.count))", systemImage: "play.fill") {
-                        vm.startWorkout(into: workouts, router: router)
-                    }
-                }
-            }
-        }
-        .wtBackPill("Workout")
-        .onAppear {
-            vm.loadPreselectionIfNeeded(from: workouts)
-        }
+        ScreenPlaceholder(title: "Exercise Library", feature: "Feature 2", owner: "Amjad Hussain",
+                          summary: "A searchable list of exercises with muscle-group filters and visible selection checkboxes. Search and filter changes update the list in place.")
     }
 }

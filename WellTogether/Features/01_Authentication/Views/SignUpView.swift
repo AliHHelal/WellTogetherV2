@@ -2,6 +2,7 @@ import SwiftUI
 
 // Sign Up — Feature 1
 // OWNER: Sayed Hadi
+// Design: Figma "Sign Up" and "Sign Up (passwords do not match)".
 // ----------------------------------------------------------------------------
 //
 // SPEC (design document, page 20):
@@ -21,18 +22,68 @@ import SwiftUI
 //     onboarding → Fitness Goal Onboarding.
 //   • Already have an account? — Returns to sign-in → Login.
 //   • Login link —
-//
-// HOW TO BUILD THIS SCREEN:
-//   1. Wrap the content in WTScreen(title:) { … } and use the components in Core/Components.
-//   2. Read data from your stores with @Environment (see AppEnvironment).
-//   3. Navigate with router.push(.feature(.screen)) — routes live in this feature's *Route.swift.
-//   4. Keep logic in a ViewModel / repository (see docs/TEAM_GUIDE.md), not in the view.
-//   5. Replace the ScreenPlaceholder below with your real UI.
 
 struct SignUpView: View {
+    @Environment(SessionStore.self) private var session
+    @Environment(Router.self) private var router
+    @State private var vm = SignUpViewModel()
 
     var body: some View {
-        ScreenPlaceholder(title: "Sign Up", feature: "Feature 1", owner: "Sayed Hadi",
-                          summary: "Stacked registration inputs, a visible consent checkbox and one clear next step. Public registration only ever creates a Member account. A static alternate state shows the 'passwords do not match' validation message.")
+        WTScreen(title: "Sign Up", subtitle: "Create your member account.") {
+            VStack(alignment: .leading, spacing: WTSpace.m) {
+                if let banner = vm.bannerError {
+                    InlineMessage(text: banner, kind: .error)
+                }
+
+                WTTextField(title: "Display name", text: $vm.displayName, prompt: "Alex Morgan",
+                            capitalization: .words, error: vm.nameError)
+                    .textContentType(.name)
+
+                WTTextField(title: "Email", text: $vm.email, prompt: "you@example.com",
+                            keyboard: .emailAddress, capitalization: .never, error: vm.emailError)
+                    .textContentType(.username)
+                    .autocorrectionDisabled()
+                    .onChange(of: vm.email) { _, _ in vm.emailChanged() }
+
+                WTSecureField(title: "Password", text: $vm.password, prompt: "At least 8 characters",
+                              error: vm.passwordError)
+                    .textContentType(.newPassword)
+
+                WTSecureField(title: "Confirm password", text: $vm.confirmPassword, prompt: "Re-enter your password",
+                              error: vm.confirmError)
+                    .textContentType(.newPassword)
+
+                WTCard(padding: 12) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        CheckRow(title: "I accept the terms and privacy notice", isChecked: vm.acceptedTerms) {
+                            vm.toggleConsent()
+                        }
+                        .accessibilityLabel("I accept the terms and privacy notice")
+                        .accessibilityValue(vm.acceptedTerms ? "Checked" : "Not checked")
+                        if let consent = vm.consentError {
+                            Text(consent).font(.footnote).foregroundStyle(WTColor.error)
+                        }
+                    }
+                }
+
+                Text("Public sign-up always creates a member account. Coach, advisor and admin access is assigned by the WellTogether team.")
+                    .font(.footnote)
+                    .foregroundStyle(WTColor.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .safeAreaInset(edge: .bottom) {
+            WTBottomBar {
+                PrimaryButton(title: "Create Member Account", isEnabled: !vm.isSubmitting) {
+                    if vm.submit(session: session) {
+                        router.push(.auth(.fitnessGoalOnboarding))
+                    }
+                }
+                LinkButton(title: "Already have an account? Login") {
+                    router.popTo(.auth(.login))
+                }
+            }
+        }
+        .wtBackPill("Welcome")
     }
 }

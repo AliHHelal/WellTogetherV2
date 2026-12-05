@@ -2,6 +2,7 @@ import SwiftUI
 
 // Forgot Password — Feature 1
 // OWNER: Sayed Hadi
+// Design: Figma "Forgot Password" and "Forgot Password (sent)".
 // ----------------------------------------------------------------------------
 //
 // SPEC (design document, page 21):
@@ -16,18 +17,61 @@ import SwiftUI
 //   • Send Reset Instructions button — Shows the "Check your email"
 //     confirmation state → Forgot Password (sent state).
 //   • Return to Login button — Goes back to sign-in → Login.
-//
-// HOW TO BUILD THIS SCREEN:
-//   1. Wrap the content in WTScreen(title:) { … } and use the components in Core/Components.
-//   2. Read data from your stores with @Environment (see AppEnvironment).
-//   3. Navigate with router.push(.feature(.screen)) — routes live in this feature's *Route.swift.
-//   4. Keep logic in a ViewModel / repository (see docs/TEAM_GUIDE.md), not in the view.
-//   5. Replace the ScreenPlaceholder below with your real UI.
 
 struct ForgotPasswordView: View {
+    @Environment(SessionStore.self) private var session
+    @Environment(Router.self) private var router
+    @State private var vm = ForgotPasswordViewModel()
+
+    /// Settings → "Change password" also opens this screen for a signed-in member.
+    private var backTitle: String { session.isSignedIn ? "Settings" : "Login" }
 
     var body: some View {
-        ScreenPlaceholder(title: "Forgot Password", feature: "Feature 1", owner: "Sayed Hadi",
-                          summary: "A focused recovery request. A neutral success message avoids revealing whether an email address belongs to an account.")
+        WTScreen(title: "Forgot Password") {
+            VStack(alignment: .leading, spacing: WTSpace.m) {
+                if let email = vm.sentTo {
+                    ConfirmationHeader(
+                        systemImage: "envelope.fill",
+                        title: "Check your email",
+                        message: "If an account exists for \(email), we have sent reset instructions. For your privacy we never confirm whether an address is registered.")
+                    LinkButton(title: "Use a different email") { vm.reset() }
+                } else {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("Reset your password").wtHeading()
+                        Text("Enter your email. If an account exists, we will send reset instructions.")
+                            .wtSecondaryText()
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    WTTextField(title: "Email address", text: $vm.email, prompt: "you@example.com",
+                                keyboard: .emailAddress, capitalization: .never, error: vm.emailError)
+                        .textContentType(.username)
+                        .autocorrectionDisabled()
+                        .submitLabel(.send)
+                        .onSubmit { Task { await vm.submit() } }
+                }
+            }
+        }
+        .safeAreaInset(edge: .bottom) {
+            WTBottomBar {
+                if vm.sentTo == nil {
+                    PrimaryButton(title: vm.isSubmitting ? "Sending…" : "Send Reset Instructions",
+                                  isEnabled: !vm.isSubmitting) {
+                        Task { await vm.submit() }
+                    }
+                    SecondaryButton(title: session.isSignedIn ? "Back to Settings" : "Return to Login") { returnBack() }
+                } else {
+                    PrimaryButton(title: session.isSignedIn ? "Back to Settings" : "Return to Login") { returnBack() }
+                }
+            }
+        }
+        .wtBackPill(backTitle)
+    }
+
+    private func returnBack() {
+        if session.isSignedIn {
+            router.pop()
+        } else {
+            router.popTo(.auth(.login))
+        }
     }
 }
