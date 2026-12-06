@@ -31,18 +31,18 @@ password `welltogether`.
 
 | # | Feature | Status |
 |---|---------|--------|
-| 1 | Authentication & onboarding | skeleton — Sayed |
-| 2 | Workout tracking | skeleton — Amjad |
+| 1 | Authentication & onboarding | Built — Sayed |
+| 2 | Workout tracking | Built — Amjad |
 | 3 | **Wellness goals** (water, sleep, mood, custom goals, daily check-in, history) | **built — Ali** |
 | 4 | Nutrition logging | skeleton — Amjad |
-| 5 | Friend challenges | skeleton — Hussain |
+| 5 | Friend challenges | Built — Hussain |
 | 6 | Community groups | skeleton — Hussain |
 | 7 | Progress sharing & friends | skeleton — Sayed |
-| 8 | **Achievement badges** (rule-based, with progress and history) | **built — Ali** |
-| 9 | **Recommendations & AI Wellness Assistant** (explainable, non-medical) | **built — Ali** (assistant is a free, offline stub) |
+| 8 | **Achievement badges** (rule-based, with progress and history) | ** skeleton— Ali** |
+| 9 | **Recommendations & AI Wellness Assistant** (explainable, non-medical) | ** skeleton— Ali** (assistant is a free, offline stub) |
 | 10 | Coach & advisor feedback | skeleton — Sayed |
 | 11 | Admin moderation | skeleton — Hussain |
-| 12 | **Home, profile, settings, notifications, analytics, friend search & requests** | **built — Ali** |
+| 12 | **Home, profile, settings, notifications, analytics, friend search & requests** | **skeleton — Ali** |
 
 Every skeleton file contains the design-document spec for its screen. See [`docs/TEAM_GUIDE.md`](docs/TEAM_GUIDE.md).
 
