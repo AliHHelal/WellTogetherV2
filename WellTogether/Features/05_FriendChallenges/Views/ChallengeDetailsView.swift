@@ -1,8 +1,7 @@
 import SwiftUI
 
-// Challenge Details — Feature 5
-// OWNER: Hussain
-// ----------------------------------------------------------------------------
+// Challenge Details — Feature 5 · OWNER: Hussain
+// Design: Figma "Challenge Details" (16:1582) and "(invitation)" (16:1664) · design document page 42.
 //
 // SPEC (design document, page 42):
 //   An active challenge snapshot showing the member's own progress and the
@@ -20,21 +19,230 @@ import SwiftUI
 //     Leaderboard.
 //   • Invite More Friends — Reopens the picker for the existing challenge →
 //     Invite Friends.
-//   • button View Results (completed — Opens the later completed state →
+//   • View Results button (completed) — Opens the later completed state →
 //     Challenge Results.
 //
-// HOW TO BUILD THIS SCREEN:
-//   1. Wrap the content in WTScreen(title:) { … } and use the components in Core/Components.
-//   2. Read data from your stores with @Environment (see AppEnvironment).
-//   3. Navigate with router.push(.feature(.screen)) — routes live in this feature's *Route.swift.
-//   4. Keep logic in a ViewModel / repository (see docs/TEAM_GUIDE.md), not in the view.
-//   5. Replace the ScreenPlaceholder below with your real UI.
+// One screen, three states: active · invitation (Accept / Decline) · completed.
+// MVVM: progress entry + validation live in ChallengeDetailsViewModel; data and rules in ChallengeStore.
 
 struct ChallengeDetailsView: View {
     let challengeID: String
 
+    @Environment(ChallengeStore.self) private var store
+    @Environment(SocialStore.self) private var social
+    @Environment(NotificationStore.self) private var notifications
+    @Environment(Router.self) private var router
+    @State private var viewModel = ChallengeDetailsViewModel()
+    @State private var confirmation: Confirmation?
+
+    private enum Confirmation { case decline, endNow }
+
     var body: some View {
-        ScreenPlaceholder(title: "Challenge Details", feature: "Feature 5", owner: "Hussain",
-                          summary: "An active challenge snapshot showing the member's own progress and the overall participant list.")
+        Group {
+            if let challenge = store.challenge(id: challengeID) {
+                content(challenge)
+            } else {
+                WTScreen(title: "Challenge") {
+                    EmptyStateView(systemImage: "trophy", title: "Challenge not found",
+                                   message: "It may have been declined or removed.")
+                }
+            }
+        }
+        .wtBackPill("Challenges Dashboard")
+    }
+
+    // MARK: Content
+
+    @ViewBuilder
+    private func content(_ challenge: Challenge) -> some View {
+        let isParticipant = store.isParticipant(in: challenge.id)
+
+        WTScreen(title: challenge.status == .invited ? "Challenge Invitation" : "Challenge Details") {
+            VStack(alignment: .leading, spacing: WTSpace.m) {
+                headerCard(challenge)
+
+                if challenge.status == .invited {
+                    InlineMessage(
+                        text: "\(social.name(of: challenge.hostID)) invited you. Accept to join and appear on the leaderboard, or decline to remove the invitation.",
+                        kind: .info)
+                }
+
+                if isParticipant {
+                    progressCard(challenge)
+                }
+
+                participantsCard(challenge)
+
+                if challenge.status == .active && challenge.hostID == ChallengeStore.meID {
+                    LinkButton(title: "End Challenge Now", systemImage: "flag.checkered") {
+                        withAnimation(.easeOut(duration: 0.15)) { confirmation = .endNow }
+                    }
+                }
+            }
+        }
+        .safeAreaInset(edge: .bottom) { bottomBar(challenge) }
+        .overlay { dialog(challenge) }
+    }
+
+    private func headerCard(_ challenge: Challenge) -> some View {
+        WTCard {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(spacing: 12) {
+                    IconTile(systemName: challenge.symbol, size: 46)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(challenge.name).wtHeading()
+                        Text(challenge.typeName).wtSecondaryText()
+                    }
+                    Spacer(minLength: 8)
+                }
+                HStack(spacing: 8) {
+                    ChallengeStatusPill(status: challenge.status)
+                    StatusPill(text: store.dayText(of: challenge), tint: WTColor.blue)
+                }
+                WTDivider()
+                infoLine("Dates", challenge.dateRangeText)
+                infoLine("Target per person", challenge.targetText)
+                infoLine("Host", challenge.hostID == ChallengeStore.meID ? "You" : social.name(of: challenge.hostID))
+                infoLine("Visibility", challenge.visibility.rawValue)
+            }
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    private func infoLine(_ label: String, _ value: String) -> some View {
+        HStack(alignment: .firstTextBaseline) {
+            Text(label).font(.subheadline).foregroundStyle(WTColor.textSecondary)
+            Spacer(minLength: 12)
+            Text(value).font(.subheadline.weight(.medium)).foregroundStyle(WTColor.textPrimary)
+                .multilineTextAlignment(.trailing)
+        }
+    }
+
+    // MARK: Your progress
+
+    private func progressCard(_ challenge: Challenge) -> some View {
+        @Bindable var vm = viewModel
+        let total = store.myTotal(in: challenge.id)
+        let fraction = challenge.targetPerParticipant > 0 ? total / challenge.targetPerParticipant : 0
+
+        return WTCard {
+            VStack(alignment: .leading, spacing: 12) {
+                SectionLabel("Your progress")
+                HStack(alignment: .firstTextBaseline) {
+                    Text(Format.number(total, decimals: 1))
+                        .font(.system(size: 34, weight: .black)).fontWidth(.condensed)
+                        .foregroundStyle(WTColor.textPrimary)
+                    Text("of \(challenge.targetText)").wtSecondaryText()
+                    Spacer(minLength: 8)
+                    if let rank = store.myRank(in: challenge.id) {
+                        StatusPill(text: "\(ChallengeStore.ordinal(rank)) place", tint: WTColor.limeText)
+                    }
+                }
+                WTProgressBar(value: fraction)
+                Text(ChallengeDetailsViewModel.remainingText(for: challenge, total: total))
+                    .font(.footnote.weight(.semibold)).foregroundStyle(WTColor.textSecondary)
+
+                if challenge.status == .active && store.dayNumber(of: challenge) > 0 {
+                    WTDivider()
+                    WTTextField(title: "Add progress (\(challenge.unit))", text: $vm.progressText, prompt: "2500",
+                                keyboard: .decimalPad, error: vm.progressError)
+                    RowActionButton(title: "Add Progress") {
+                        vm.addProgress(to: challenge, into: store, notifications: notifications)
+                    }
+                }
+            }
+        }
+        .onChange(of: viewModel.progressText) { _, _ in viewModel.clearError() }
+    }
+
+    // MARK: Participants
+
+    private func participantsCard(_ challenge: Challenge) -> some View {
+        let ranking = store.ranking(of: challenge.id)
+        return VStack(alignment: .leading, spacing: WTSpace.s) {
+            SectionLabel("Participants (\(ranking.count))")
+            WTCard(padding: 14) {
+                VStack(spacing: 0) {
+                    ForEach(Array(ranking.enumerated()), id: \.element.id) { index, entry in
+                        if index > 0 { WTDivider() }
+                        ParticipantRow(entry: entry, challenge: challenge,
+                                       name: ChallengeNames.display(entry.memberID, social: social),
+                                       showRank: challenge.status != .invited)
+                    }
+                    ForEach(challenge.pendingInviteeIDs, id: \.self) { id in
+                        WTDivider()
+                        PendingInviteeRow(memberID: id, name: social.name(of: id))
+                    }
+                }
+            }
+            if !challenge.pendingInviteeIDs.isEmpty {
+                Text("Invited friends join the rankings only after they accept.")
+                    .font(.footnote).foregroundStyle(WTColor.textSecondary)
+            }
+        }
+    }
+
+    // MARK: Bottom bar
+
+    @ViewBuilder
+    private func bottomBar(_ challenge: Challenge) -> some View {
+        WTBottomBar {
+            switch challenge.status {
+            case .invited:
+                PrimaryButton(title: "Accept Challenge", systemImage: "checkmark") {
+                    store.accept(challenge.id, notifications: notifications)
+                }
+                DestructiveButton(title: "Decline") {
+                    withAnimation(.easeOut(duration: 0.15)) { confirmation = .decline }
+                }
+            case .active:
+                PrimaryButton(title: "View Leaderboard", systemImage: "list.number") {
+                    router.push(.challenges(.leaderboard(challengeID: challenge.id)))
+                }
+                SecondaryButton(title: "Invite More Friends", systemImage: "person.badge.plus") {
+                    router.push(.challenges(.inviteFriends(challengeID: challenge.id)))
+                }
+            case .completed:
+                PrimaryButton(title: "View Results", systemImage: "rosette") {
+                    router.push(.challenges(.results(challengeID: challenge.id)))
+                }
+                SecondaryButton(title: "View Leaderboard") {
+                    router.push(.challenges(.leaderboard(challengeID: challenge.id)))
+                }
+            }
+        }
+    }
+
+    // MARK: Confirmation
+
+    @ViewBuilder
+    private func dialog(_ challenge: Challenge) -> some View {
+        switch confirmation {
+        case .decline:
+            WTConfirmDialog(
+                title: "Decline invitation?",
+                message: "\(challenge.name) will be removed from your list. \(social.name(of: challenge.hostID)) can invite you again later.",
+                confirmTitle: "Decline Invitation",
+                cancelTitle: "Keep Invitation",
+                onConfirm: {
+                    confirmation = nil
+                    store.decline(challenge.id)
+                    router.pop()
+                },
+                onCancel: { withAnimation(.easeOut(duration: 0.15)) { confirmation = nil } })
+        case .endNow:
+            WTConfirmDialog(
+                title: "End challenge now?",
+                message: "Final standings are locked using today's totals and \(challenge.name) moves to Completed.",
+                confirmTitle: "End Challenge",
+                cancelTitle: "Keep Going",
+                onConfirm: {
+                    confirmation = nil
+                    store.finish(challenge.id, notifications: notifications)
+                },
+                onCancel: { withAnimation(.easeOut(duration: 0.15)) { confirmation = nil } })
+        case nil:
+            EmptyView()
+        }
     }
 }
