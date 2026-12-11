@@ -1,36 +1,99 @@
 import SwiftUI
 
-// Badge Details — Feature 8
-// OWNER: Ali Hussain
-// ----------------------------------------------------------------------------
+// Badge Details — Feature 8 · OWNER: Ali Hussain
+// Design: Figma "Badge Details" (17:4211) and "(locked)" (17:4288) · design document page 56.
 //
-// SPEC (design document, page 56):
-//   An unlocked badge with its condition, earned date and a share route. A
-//   locked badge shows how incomplete conditions appear.
-//
-// UI elements → what they do:
-//   • Header / Back — Returns to Achievements.
-//   • How to earn — The exact rule for the badge.
-//   • Condition status — Earned date, or progress toward the condition when
-//     locked.
-//   • Share Achievement button — Pre-fills a post → Create Post (Feature
-//     7).
-//   • View Earned History button → Achievement History.
-//   • Back to Achievements button → Achievements Dashboard.
-//   • Badge not found state — Shown when badgeID does not match a badge.
-//
-// HOW TO BUILD THIS SCREEN:
-//   1. Wrap the content in WTScreen(title:) { … } and use the components in Core/Components.
-//   2. Read data from your stores with @Environment (see AppEnvironment).
-//   3. Navigate with router.push(.feature(.screen)) — routes live in this feature's *Route.swift.
-//   4. Keep logic in a ViewModel / repository (see docs/TEAM_GUIDE.md), not in the view.
-//   5. Replace the ScreenPlaceholder below with your real UI.
+// An unlocked badge with its condition, earned date and a share route.
+// A locked badge shows how incomplete conditions appear.
 
 struct BadgeDetailsView: View {
     let badgeID: String
 
+    @Environment(AppEnvironment.self) private var env
+    @Environment(AchievementStore.self) private var achievements
+    @Environment(Router.self) private var router
+
     var body: some View {
-        ScreenPlaceholder(title: "Badge Details", feature: "Feature 8", owner: "Ali Hussain",
-                          summary: "An unlocked badge with its condition, earned date and a share route. A locked badge shows how incomplete conditions appear.")
+        Group {
+            if let status = achievements.status(forID: badgeID, inputs: env.badgeInputs) {
+                content(for: status)
+            } else {
+                WTScreen(title: "Badge") {
+                    EmptyStateView(systemImage: "medal", title: "Badge not found")
+                }
+            }
+        }
+        .wtBackPill("Achievements Dashboard")
+    }
+
+    private func content(for status: BadgeStatus) -> some View {
+        let badge = status.badge
+
+        return WTScreen(title: badge.title) {
+            VStack(spacing: WTSpace.m) {
+                // Badge placeholder + state
+                VStack(spacing: 12) {
+                    ZStack {
+                        Circle().fill(status.isEarned ? WTColor.lime.opacity(0.14) : WTColor.surface2.opacity(0.6))
+                        Circle().strokeBorder(status.isEarned ? WTColor.lime : WTColor.border, lineWidth: 2)
+                        Image(systemName: status.isEarned ? badge.symbol : "lock.fill")
+                            .font(.system(size: 46, weight: .semibold))
+                            .foregroundStyle(status.isEarned ? WTColor.lime : WTColor.textSecondary)
+                    }
+                    .frame(width: 112, height: 112)
+                    .accessibilityHidden(true)
+
+                    StatusPill(text: status.isEarned ? "Unlocked" : "Locked",
+                               tint: status.isEarned ? WTColor.lime : WTColor.textSecondary)
+                }
+                .frame(maxWidth: .infinity)
+
+                WTCard {
+                    VStack(alignment: .leading, spacing: 6) {
+                        SectionLabel("How to earn")
+                        Text(badge.howToEarn).font(.body).foregroundStyle(WTColor.textPrimary)
+                    }
+                }
+
+                WTCard {
+                    VStack(alignment: .leading, spacing: 8) {
+                        SectionLabel("Condition status")
+                        if status.isEarned, let date = status.earnedDate {
+                            HStack(spacing: 8) {
+                                Image(systemName: "checkmark").foregroundStyle(WTColor.success)
+                                Text("Condition met on \(date.dayMonth)")
+                                    .font(.body.weight(.medium)).foregroundStyle(WTColor.textPrimary)
+                            }
+                            Text("You earned this badge \(whenText(date)).").wtSecondaryText()
+                        } else {
+                            WTProgressBar(value: status.fraction, tint: WTColor.lime)
+                            Text(status.progressText).wtSecondaryText()
+                        }
+                    }
+                }
+            }
+        }
+        .safeAreaInset(edge: .bottom) {
+            WTBottomBar {
+                if status.isEarned {
+                    PrimaryButton(title: "Share Achievement") { share(badge) }
+                    LinkButton(title: "View Earned History") { router.push(.achievements(.history)) }
+                    LinkButton(title: "Back to Achievements") { router.popTo(.achievements(.dashboard)) }
+                } else {
+                    SecondaryButton(title: "Back to Achievements") { router.popTo(.achievements(.dashboard)) }
+                }
+            }
+        }
+    }
+
+    /// Opens Create Post with the badge attached. Publishing is the member's choice there.
+    private func share(_ badge: BadgeDefinition) {
+        let draft = PostDraft(text: "I just earned the \(badge.title) badge on WellTogether!",
+                              attachedBadgeID: badge.id)
+        router.push(.social(.createPost(draft: draft)))
+    }
+
+    private func whenText(_ date: Date) -> String {
+        date.isSameDay(as: Date()) ? "today" : date.relativeText
     }
 }

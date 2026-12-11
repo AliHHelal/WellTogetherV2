@@ -1,32 +1,102 @@
 import SwiftUI
 
-// Achievement History — Feature 8
-// OWNER: Ali Hussain
-// ----------------------------------------------------------------------------
+// Achievement History — Feature 8 · OWNER: Ali Hussain
+// Design: Figma "Achievement History" (17:4426) · design document page 57.
 //
-// SPEC (design document, page 57):
-//   A chronological list of earned badges. Incomplete badges stay on the
-//   dashboard.
-//
-// UI elements → what they do:
-//   • Header / Back — Returns to the previous screen.
-//   • Period filter — Limits the list to a time period.
-//   • Earned count / Most recent — Summary of earned badges.
-//   • Earned badge rows — Newest first → Badge Details.
-//   • Empty state — 'Nothing earned in this period'.
-//   • Browse Locked Badges button → Achievements Dashboard.
-//
-// HOW TO BUILD THIS SCREEN:
-//   1. Wrap the content in WTScreen(title:) { … } and use the components in Core/Components.
-//   2. Read data from your stores with @Environment (see AppEnvironment).
-//   3. Navigate with router.push(.feature(.screen)) — routes live in this feature's *Route.swift.
-//   4. Keep logic in a ViewModel / repository (see docs/TEAM_GUIDE.md), not in the view.
-//   5. Replace the ScreenPlaceholder below with your real UI.
+// A chronological list of earned badges. Incomplete badges stay on the dashboard.
+
+private enum HistoryPeriod: Hashable, CaseIterable {
+    case days30, days90, all
+
+    var label: String {
+        switch self {
+        case .days30: return "30 days"
+        case .days90: return "90 days"
+        case .all: return "All"
+        }
+    }
+
+    var days: Int? {
+        switch self {
+        case .days30: return 30
+        case .days90: return 90
+        case .all: return nil
+        }
+    }
+}
 
 struct AchievementHistoryView: View {
+    @Environment(AppEnvironment.self) private var env
+    @Environment(AchievementStore.self) private var achievements
+    @Environment(Router.self) private var router
+    @State private var period: HistoryPeriod = .days30
 
     var body: some View {
-        ScreenPlaceholder(title: "Achievement History", feature: "Feature 8", owner: "Ali Hussain",
-                          summary: "A chronological list of earned badges. Incomplete badges stay on the dashboard.")
+        let earned = achievements.earned(inputs: env.badgeInputs).filter { status in
+            guard let days = period.days, let date = status.earnedDate else { return true }
+            return date >= Date().startOfDay.daysAgo(days)
+        }
+
+        WTScreen(title: "Earned History") {
+            VStack(alignment: .leading, spacing: WTSpace.m) {
+                FilterChips(options: HistoryPeriod.allCases, selection: $period) { $0.label }
+
+                WTCard {
+                    HStack(alignment: .top) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            SectionLabel("Earned")
+                            HStack(alignment: .firstTextBaseline, spacing: 4) {
+                                Text("\(earned.count)")
+                                    .font(.system(size: 34, weight: .black)).fontWidth(.condensed)
+                                    .foregroundStyle(WTColor.limeText)
+                                Text(earned.count == 1 ? "badge" : "badges").wtSecondaryText()
+                            }
+                        }
+                        Spacer(minLength: 12)
+                        VStack(alignment: .leading, spacing: 2) {
+                            SectionLabel("Most recent")
+                            Text(earned.first?.badge.title ?? "None yet")
+                                .font(.body.weight(.medium)).foregroundStyle(WTColor.textPrimary)
+                        }
+                        .frame(maxWidth: 170, alignment: .leading)
+                    }
+                }
+                .accessibilityElement(children: .combine)
+
+                if earned.isEmpty {
+                    EmptyStateView(systemImage: "calendar", title: "Nothing earned in this period",
+                                   message: "Try a longer period, or keep going — your next badge is close.")
+                }
+
+                ForEach(earned) { status in
+                    Button {
+                        router.push(.achievements(.badgeDetails(badgeID: status.badge.id)))
+                    } label: {
+                        WTCard(padding: 14) {
+                            HStack(spacing: 12) {
+                                IconTile(systemName: status.badge.symbol, tint: WTColor.lime)
+                                VStack(alignment: .leading, spacing: 0) {
+                                    Text(status.badge.title).font(.body.weight(.medium)).foregroundStyle(WTColor.textPrimary)
+                                    Text(status.earnedDate?.dayMonth ?? "").wtSecondaryText()
+                                }
+                                Spacer(minLength: 8)
+                                Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(WTColor.textMuted)
+                            }
+                        }
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityElement(children: .combine)
+                }
+            }
+        }
+        .safeAreaInset(edge: .bottom) {
+            WTBottomBar {
+                SecondaryButton(title: "Browse Locked Badges") {
+                    achievements.dashboardFilter = .locked
+                    router.popTo(.achievements(.dashboard))
+                }
+            }
+        }
+        .wtBackPill("Achievements Dashboard")
     }
 }
