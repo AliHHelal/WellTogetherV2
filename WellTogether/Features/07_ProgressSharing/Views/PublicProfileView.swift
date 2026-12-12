@@ -2,6 +2,7 @@ import SwiftUI
 
 // Public User Profile — Feature 7
 // OWNER: Sayed Hadi
+// Design: Figma "Public User Profile" and "Public User Profile (report sent)".
 // ----------------------------------------------------------------------------
 //
 // SPEC (design document, page 53):
@@ -22,19 +23,176 @@ import SwiftUI
 //     goal data → Badge Details.
 //   • Report User button — Opens a reason dialog in place; Submit → report-
 //     sent state, Cancel → profile.
-//
-// HOW TO BUILD THIS SCREEN:
-//   1. Wrap the content in WTScreen(title:) { … } and use the components in Core/Components.
-//   2. Read data from your stores with @Environment (see AppEnvironment).
-//   3. Navigate with router.push(.feature(.screen)) — routes live in this feature's *Route.swift.
-//   4. Keep logic in a ViewModel / repository (see docs/TEAM_GUIDE.md), not in the view.
-//   5. Replace the ScreenPlaceholder below with your real UI.
 
 struct PublicProfileView: View {
     let userID: String
 
+    @Environment(SocialStore.self) private var social
+    @Environment(ProfileStore.self) private var profile
+    @Environment(ModerationStore.self) private var moderation
+    @Environment(AppEnvironment.self) private var env
+    @Environment(Router.self) private var router
+    @State private var reportTarget: ReportTarget? = nil
+    @State private var banner: SocialBanner? = nil
+    @State private var showRemoveFriend = false
+
+    private var isMe: Bool { userID == SocialStore.meID }
+
     var body: some View {
-        ScreenPlaceholder(title: "Public User Profile", feature: "Feature 7", owner: "Sayed Hadi",
-                          summary: "Another member's public profile. Only public achievements and posts are shown; private workout logs, meal diaries and check-ins are never exposed.")
+        Group {
+            if isMe || social.member(id: userID) != nil {
+                content
+            } else {
+                WTScreen(title: "Profile") {
+                    EmptyStateView(systemImage: "person.crop.circle.badge.questionmark", title: "Profile not found",
+                                   message: "This member may have left WellTogether.")
+                }
+            }
+        }
+        .wtBackPill("Back")
+    }
+
+    // MARK: Content
+
+    private var content: some View {
+        let names = SocialNames(social: social, profile: profile)
+        let member = names.member(userID)
+        let posts = isMe ? social.feed(filterAuthorID: userID, isHidden: moderation.isRemoved).filter { $0.audience == .publicPost }
+                         : social.publicPosts(of: userID, isHidden: moderation.isRemoved)
+        let badges = social.publicBadgeIDs(of: userID).compactMap { id in BadgeCatalog.all.first { $0.id == id } }
+
+        return WTScreen(title: "Profile") {
+            VStack(alignment: .leading, spacing: WTSpace.m) {
+                VStack(spacing: 10) {
+                    PersonAvatar(member: member, size: 84)
+                    Text(member.displayName).wtHeading()
+                    Text(isMe ? profile.profile.handle : social.handle(of: userID))
+                        .font(.subheadline).foregroundStyle(WTColor.textSecondary)
+                    if !member.bio.isEmpty {
+                        Text(member.bio)
+                            .wtSecondaryText()
+                            .multilineTextAlignment(.center)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    HStack(spacing: 8) {
+                        StatusPill(text: posts.count == 1 ? "1 public post" : "\(posts.count) public posts")
+                        StatusPill(text: badges.count == 1 ? "1 badge" : "\(badges.count) badges", tint: WTColor.limeText)
+                    }
+                }
+                .frame(maxWidth: .infinity)
+                .accessibilityElement(children: .combine)
+
+                if let banner {
+                    InlineMessage(text: banner.text, kind: banner.kind)
+                }
+
+                if !isMe {
+                    connectionButtons
+                }
+
+                SecondaryButton(title: "View Shared Posts", systemImage: "text.bubble") {
+                    router.push(.social(.feed(filterAuthorID: userID)))
+                }
+
+                SectionLabel("Public achievements")
+                if badges.isEmpty {
+                    Text("No public achievements yet.").wtSecondaryText()
+                } else {
+                    ForEach(badges) { badge in
+                        NavRow(systemImage: badge.symbol, tint: WTColor.lime, title: badge.title,
+                               subtitle: "Public achievement") {
+                            router.push(.achievements(.badgeDetails(badgeID: badge.id)))
+                        }
+                    }
+                }
+
+                SectionLabel("Public posts")
+                if posts.isEmpty {
+                    EmptyStateView(systemImage: "text.bubble", title: "No public posts yet")
+                } else {
+                    ForEach(posts) { post in
+                        PostCard(post: post)
+                    }
+                }
+
+                Label("Workout logs, meal diaries and wellness check-ins are private and never shown here.",
+                      systemImage: "lock.fill")
+                    .font(.footnote)
+                    .foregroundStyle(WTColor.textSecondary)
+
+                if !isMe && banner?.kind != .success {
+                    DestructiveButton(title: "Report User", systemImage: "flag") {
+                        banner = nil
+                        withAnimation(.easeOut(duration: 0.15)) {
+                            reportTarget = ReportTarget(kind: .profile, contentID: nil, reportedUserID: userID,
+                                                        excerpt: member.bio.isEmpty ? member.displayName : member.bio)
+                        }
+                    }
+                }
+            }
+        }
+        .overlay {
+            if let target = reportTarget {
+                ReportDialog(target: target,
+                             onDone: { outcome in
+                                 reportTarget = nil
+                                 switch outcome {
+                                 case .sent: banner = SocialBanner(text: "Report sent. Our team will review it.", kind: .success)
+                                 case .duplicate: banner = SocialBanner(text: ReportViewModel.duplicateMessage, kind: .info)
+                                 }
+                             },
+                             onCancel: { withAnimation(.easeOut(duration: 0.15)) { reportTarget = nil } })
+            }
+            if showRemoveFriend {
+                WTConfirmDialog(title: "Remove \(member.displayName)?",
+                                message: "You will stop seeing their friends-only posts. You can send a new request later.",
+                                confirmTitle: "Remove Friend",
+                                onConfirm: {
+                                    showRemoveFriend = false
+                                    social.removeFriend(userID)
+                                    env.refreshBadges()
+                                },
+                                onCancel: { withAnimation(.easeOut(duration: 0.15)) { showRemoveFriend = false } })
+            }
+        }
+    }
+
+    /// Add / Requested / Accept / Remove — one clear action for the current friendship state.
+    @ViewBuilder
+    private var connectionButtons: some View {
+        switch social.status(for: userID) {
+        case .none:
+            PrimaryButton(title: "Add Friend", systemImage: "person.badge.plus") {
+                social.sendRequest(to: userID)
+            }
+        case .requestSent:
+            HStack(spacing: 10) {
+                RowActionButton(title: "Requested", isEnabled: false) {}
+                    .accessibilityLabel("Friend request pending")
+                RowActionButton(title: "Cancel Request") { social.cancelRequest(to: userID) }
+            }
+        case .requestReceived:
+            HStack(spacing: 10) {
+                RowActionButton(title: "Accept", style: .filled) {
+                    if let request = social.incomingRequest(from: userID) {
+                        social.accept(requestID: request.id)
+                        env.refreshBadges()
+                    }
+                }
+                RowActionButton(title: "Decline") {
+                    if let request = social.incomingRequest(from: userID) {
+                        social.decline(requestID: request.id)
+                    }
+                }
+            }
+        case .friends:
+            HStack(spacing: 10) {
+                RowActionButton(title: "Friends ✓", isEnabled: false) {}
+                    .accessibilityLabel("You are friends")
+                RowActionButton(title: "Remove Friend") {
+                    withAnimation(.easeOut(duration: 0.15)) { showRemoveFriend = true }
+                }
+            }
+        }
     }
 }
