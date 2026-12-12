@@ -2,6 +2,7 @@ import SwiftUI
 
 // Social Feed — Feature 7
 // OWNER: Sayed Hadi
+// Design: Figma "Social Feed_Sayed_202401416".
 // ----------------------------------------------------------------------------
 //
 // SPEC (design document, page 50):
@@ -21,19 +22,130 @@ import SwiftUI
 //   • Author name — Opens that member's public profile → Public User Profile.
 //   • Friends & requests link — Opens friends; requests are linked from that
 //     screen → Friends List.
-//
-// HOW TO BUILD THIS SCREEN:
-//   1. Wrap the content in WTScreen(title:) { … } and use the components in Core/Components.
-//   2. Read data from your stores with @Environment (see AppEnvironment).
-//   3. Navigate with router.push(.feature(.screen)) — routes live in this feature's *Route.swift.
-//   4. Keep logic in a ViewModel / repository (see docs/TEAM_GUIDE.md), not in the view.
-//   5. Replace the ScreenPlaceholder below with your real UI.
+
+private enum FeedFilter: String, CaseIterable, Hashable {
+    case all = "All"
+    case friends = "Friends"
+    case groups = "Groups"
+}
 
 struct SocialFeedView: View {
     var filterAuthorID: String? = nil
 
+    @Environment(SocialStore.self) private var social
+    @Environment(ProfileStore.self) private var profile
+    @Environment(ModerationStore.self) private var moderation
+    @Environment(CommunityStore.self) private var community
+    @Environment(Router.self) private var router
+    @State private var filter: FeedFilter = .all
+
     var body: some View {
-        ScreenPlaceholder(title: "Social Feed", feature: "Feature 7", owner: "Sayed Hadi",
-                          summary: "Friends' updates and member progress posts. A workout post card uses the same saved session shown in Workout History.")
+        Group {
+            if let authorID = filterAuthorID {
+                authorFeed(authorID)
+            } else {
+                mainFeed
+            }
+        }
+        .wtBackPillIfPushed(filterAuthorID == nil ? "Back" : "Profile",
+                            route: .social(.feed(filterAuthorID: filterAuthorID)))
+    }
+
+    // MARK: Main feed (Social tab)
+
+    private var mainFeed: some View {
+        let posts = visiblePosts()
+
+        return WTScreen(title: "Social") {
+            VStack(alignment: .leading, spacing: WTSpace.m) {
+                FilterChips(options: FeedFilter.allCases, selection: $filter) { $0.rawValue }
+
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 160), spacing: 12)], spacing: 12) {
+                    NavRow(systemImage: "person.3.fill", tint: WTColor.blue, title: "Communities",
+                           subtitle: "Find groups") { router.push(.community(.discovery)) }
+                    NavRow(systemImage: "person.crop.circle.badge.plus", tint: WTColor.blue, title: "Friends",
+                           subtitle: friendsSubtitle) { router.push(.social(.friendsList)) }
+                }
+
+                PrimaryButton(title: "Share Your Progress", systemImage: "square.and.pencil") {
+                    router.push(.social(.createPost(draft: PostDraft())))
+                }
+
+                if filter == .groups {
+                    groupsList
+                } else if posts.isEmpty {
+                    EmptyStateView(systemImage: "text.bubble",
+                                   title: "No posts yet",
+                                   message: filter == .friends
+                                       ? "When your friends share progress, it shows up here."
+                                       : "Share your first update or add friends to see theirs.")
+                } else {
+                    ForEach(posts) { post in
+                        PostCard(post: post)
+                    }
+                }
+            }
+        }
+    }
+
+    private var friendsSubtitle: String {
+        let pending = social.incomingRequests.count
+        if pending > 0 { return pending == 1 ? "1 request" : "\(pending) requests" }
+        let count = social.friendIDs.count
+        return count == 1 ? "1 friend" : "\(count) friends"
+    }
+
+    private func visiblePosts() -> [Post] {
+        let all = social.feed(isHidden: moderation.isRemoved)
+        switch filter {
+        case .all: return all
+        case .friends: return all.filter { social.friendIDs.contains($0.authorID) }
+        case .groups: return []
+        }
+    }
+
+    /// Group posts never appear in the main feed — this lists the member's groups instead.
+    @ViewBuilder
+    private var groupsList: some View {
+        let joined = community.groups.filter { community.isMember($0.id) }
+        Text("Group posts stay inside each group. Open a group to read and write in its feed.")
+            .font(.footnote)
+            .foregroundStyle(WTColor.textSecondary)
+            .fixedSize(horizontal: false, vertical: true)
+        if joined.isEmpty {
+            EmptyStateView(systemImage: "person.3", title: "No groups yet",
+                           message: "Join a community to see its discussions.")
+            SecondaryButton(title: "Browse Communities") { router.push(.community(.discovery)) }
+        } else {
+            ForEach(joined) { group in
+                NavRow(systemImage: "person.3.fill", tint: WTColor.blue, title: group.name,
+                       subtitle: "\(group.category) · \(group.memberCountText)") {
+                    router.push(.community(.groupFeed(groupID: group.id)))
+                }
+            }
+        }
+    }
+
+    // MARK: One member's shared posts ("View Shared Posts")
+
+    private func authorFeed(_ authorID: String) -> some View {
+        let names = SocialNames(social: social, profile: profile)
+        let posts = social.feed(filterAuthorID: authorID, isHidden: moderation.isRemoved)
+
+        return WTScreen(title: "Shared Posts", subtitle: names.name(authorID)) {
+            VStack(alignment: .leading, spacing: WTSpace.m) {
+                if authorID != SocialStore.meID && social.status(for: authorID) != .friends {
+                    InlineMessage(text: "You see public posts only. Friends also see posts shared with friends.", kind: .info)
+                }
+                if posts.isEmpty {
+                    EmptyStateView(systemImage: "text.bubble", title: "No posts yet",
+                                   message: "\(names.name(authorID)) has not shared anything you can see.")
+                } else {
+                    ForEach(posts) { post in
+                        PostCard(post: post)
+                    }
+                }
+            }
+        }
     }
 }

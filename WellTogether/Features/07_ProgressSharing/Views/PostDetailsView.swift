@@ -2,6 +2,7 @@ import SwiftUI
 
 // Post Details — Feature 7
 // OWNER: Sayed Hadi
+// Design: Figma "Post Details", "(comment added)", "(report)" and "(reported)".
 // ----------------------------------------------------------------------------
 //
 // SPEC (design document, page 52):
@@ -22,20 +23,274 @@ import SwiftUI
 //     Post Details (comment added).
 //   • Back to Feed link — Returns to the original feed → Social Feed / Group
 //     Feed.
-//
-// HOW TO BUILD THIS SCREEN:
-//   1. Wrap the content in WTScreen(title:) { … } and use the components in Core/Components.
-//   2. Read data from your stores with @Environment (see AppEnvironment).
-//   3. Navigate with router.push(.feature(.screen)) — routes live in this feature's *Route.swift.
-//   4. Keep logic in a ViewModel / repository (see docs/TEAM_GUIDE.md), not in the view.
-//   5. Replace the ScreenPlaceholder below with your real UI.
 
 struct PostDetailsView: View {
     let postID: String
     var startsWithReport: Bool = false
 
+    @Environment(SocialStore.self) private var social
+    @Environment(CommunityStore.self) private var community
+    @Environment(ModerationStore.self) private var moderation
+    @Environment(ProfileStore.self) private var profile
+    @Environment(Router.self) private var router
+    @State private var composer = CommentComposerViewModel()
+    @State private var reportTarget: ReportTarget? = nil
+    @State private var banner: SocialBanner? = nil
+    @State private var showDelete = false
+    @State private var didOpenReport = false
+
+    /// A post written with Create Post (SocialStore) or a demo group post (CommunityStore).
+    private var post: Post? {
+        social.post(id: postID) ?? community.groupPosts.first { $0.id == postID }
+    }
+
+    private var ownedBySocial: Bool { social.post(id: postID) != nil }
+
     var body: some View {
-        ScreenPlaceholder(title: "Post Details", feature: "Feature 7", owner: "Sayed Hadi",
-                          summary: "An expanded post with comments and a report route. If opened from a community, Back returns to that Group Feed.")
+        Group {
+            if let post {
+                if moderation.isRemoved(post.id) {
+                    unavailable(title: "Post removed",
+                                message: "An admin removed this post because it broke the community guidelines.",
+                                groupID: post.groupID)
+                } else {
+                    content(post)
+                }
+            } else {
+                unavailable(title: "Post not found", message: "It may have been deleted by its author.", groupID: nil)
+            }
+        }
+        .wtBackPill(post?.groupID != nil ? "Group Feed" : "Social Feed") { goBack() }
+        .onAppear {
+            if startsWithReport && !didOpenReport, let post, post.authorID != SocialStore.meID {
+                didOpenReport = true
+                reportTarget = ReportTarget(kind: .post, contentID: post.id, reportedUserID: post.authorID, excerpt: post.text)
+            }
+        }
+    }
+
+    // MARK: Content
+
+    private func content(_ post: Post) -> some View {
+        let names = SocialNames(social: social, profile: profile)
+        let comments = social.comments(for: post).filter { !moderation.isRemoved($0.id) }
+        let isMine = post.authorID == SocialStore.meID
+
+        return WTScreen(title: "Post") {
+            VStack(alignment: .leading, spacing: WTSpace.m) {
+                if let banner {
+                    InlineMessage(text: banner.text, kind: banner.kind)
+                } else if let confirmation = composer.confirmation {
+                    InlineMessage(text: confirmation, kind: .success)
+                }
+
+                if let groupID = post.groupID {
+                    InfoPill(text: community.group(id: groupID)?.name ?? "Group post", systemImage: "person.3.fill",
+                             tint: WTColor.blue)
+                }
+
+                WTCard {
+                    VStack(alignment: .leading, spacing: 12) {
+                        PostAuthorRow(post: post)
+                        Text(post.text)
+                            .font(.body)
+                            .foregroundStyle(WTColor.textPrimary)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .textSelection(.enabled)
+                        if post.hasImage == true { ImagePlaceholderTile() }
+                        AttachedWorkoutCard(post: post)
+                        if let badgeID = post.attachedBadgeID { AttachedBadgeRow(badgeID: badgeID) }
+                        WTDivider()
+                        PostActionBar(post: post,
+                                      likeCount: likeCount(post),
+                                      liked: isLiked(post),
+                                      commentCount: comments.count,
+                                      onLike: { toggleLike(post) },
+                                      onReport: { openReport(for: post) },
+                                      onComment: {})
+                    }
+                }
+
+                SectionLabel("Comments")
+                if comments.isEmpty {
+                    EmptyStateView(systemImage: "bubble.left", title: "No comments yet",
+                                   message: "Be the first to say something kind.")
+                } else {
+                    ForEach(comments) { comment in
+                        commentRow(comment, names: names)
+                    }
+                }
+
+                commentBox(post)
+
+                if isMine && ownedBySocial {
+                    DestructiveButton(title: "Delete Post", systemImage: "trash") {
+                        withAnimation(.easeOut(duration: 0.15)) { showDelete = true }
+                    }
+                }
+                LinkButton(title: post.groupID != nil ? "Back to Group Feed" : "Back to Feed") { goBack() }
+            }
+        }
+        .overlay {
+            if let target = reportTarget {
+                ReportDialog(target: target,
+                             onDone: { outcome in
+                                 reportTarget = nil
+                                 switch outcome {
+                                 case .sent:
+                                     banner = SocialBanner(text: "Report sent. Thank you for keeping WellTogether safe.", kind: .success)
+                                 case .duplicate:
+                                     banner = SocialBanner(text: ReportViewModel.duplicateMessage, kind: .info)
+                                 }
+                             },
+                             onCancel: { withAnimation(.easeOut(duration: 0.15)) { reportTarget = nil } })
+            }
+            if showDelete {
+                WTConfirmDialog(title: "Delete this post?",
+                                message: "It will be removed from your friends' feeds. This can't be undone.",
+                                confirmTitle: "Delete Post",
+                                onConfirm: {
+                                    showDelete = false
+                                    social.deleteOwnPost(post.id)
+                                    goBack()
+                                },
+                                onCancel: { withAnimation(.easeOut(duration: 0.15)) { showDelete = false } })
+            }
+        }
+    }
+
+    private func commentRow(_ comment: PostComment, names: SocialNames) -> some View {
+        let isMine = comment.authorID == SocialStore.meID
+        return WTCard(padding: 12) {
+            HStack(alignment: .top, spacing: 10) {
+                Button {
+                    if isMine {
+                        router.push(.shared(.myProfile))
+                    } else {
+                        router.push(.social(.publicProfile(userID: comment.authorID)))
+                    }
+                } label: {
+                    PersonAvatar(member: names.member(comment.authorID), size: 36)
+                        .frame(minWidth: 44, minHeight: 44)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("\(names.name(comment.authorID)) profile")
+
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(spacing: 6) {
+                        Text(isMine ? "\(names.name(comment.authorID)) (you)" : names.name(comment.authorID))
+                            .font(.subheadline.weight(.semibold)).foregroundStyle(WTColor.textPrimary)
+                        Text(comment.date.relativeText).font(.footnote).foregroundStyle(WTColor.textSecondary)
+                    }
+                    Text(comment.text)
+                        .font(.subheadline)
+                        .foregroundStyle(WTColor.textPrimary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: 0)
+                if !isMine {
+                    Button {
+                        reportTarget = ReportTarget(kind: .comment, contentID: comment.id,
+                                                    reportedUserID: comment.authorID, excerpt: comment.text)
+                    } label: {
+                        Image(systemName: "flag")
+                            .font(.footnote)
+                            .foregroundStyle(WTColor.textMuted)
+                            .frame(width: 44, height: 44)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Report comment")
+                }
+            }
+        }
+    }
+
+    private func commentBox(_ post: Post) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(alignment: .bottom, spacing: 10) {
+                TextField("", text: $composer.text,
+                          prompt: Text("Add a comment…").foregroundStyle(WTColor.textMuted), axis: .vertical)
+                    .lineLimit(1...4)
+                    .foregroundStyle(WTColor.textPrimary)
+                    .padding(14)
+                    .background(WTColor.surface1.opacity(0.7),
+                                in: RoundedRectangle(cornerRadius: WTRadius.control, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: WTRadius.control, style: .continuous)
+                        .strokeBorder(composer.error == nil ? WTColor.border : WTColor.error, lineWidth: 1))
+                    .accessibilityLabel("Add a comment")
+                    .onChange(of: composer.text) { _, _ in
+                        composer.textChanged()
+                        banner = nil
+                    }
+
+                Button {
+                    composer.send(to: post.id, social: social) {
+                        social.comments(for: self.post ?? post).filter { !moderation.isRemoved($0.id) }.count
+                    }
+                } label: {
+                    Image(systemName: "paperplane.fill")
+                        .font(.body.weight(.semibold))
+                        .foregroundStyle(composer.canSend ? WTColor.orangeText : WTColor.textMuted)
+                        .frame(width: 48, height: 48)
+                        .wtGlass(radius: WTRadius.control)
+                }
+                .buttonStyle(.plain)
+                .disabled(!composer.canSend)
+                .accessibilityLabel("Send comment")
+            }
+            HStack {
+                if let error = composer.error {
+                    Text(error).font(.footnote).foregroundStyle(WTColor.error)
+                }
+                Spacer(minLength: 8)
+                Text(composer.counterText)
+                    .font(.caption.monospacedDigit())
+                    .foregroundStyle(composer.characterCount > SocialStore.maxCommentLength ? WTColor.error : WTColor.textMuted)
+            }
+        }
+    }
+
+    // MARK: Unavailable
+
+    private func unavailable(title: String, message: String, groupID: String?) -> some View {
+        WTScreen(title: "Post") {
+            EmptyStateView(systemImage: "eye.slash", title: title, message: message)
+            SecondaryButton(title: groupID != nil ? "Back to Group Feed" : "Back to Feed") { goBack() }
+        }
+    }
+
+    // MARK: Actions
+
+    private func isLiked(_ post: Post) -> Bool {
+        ownedBySocial ? post.likedByMe : community.isLiked(post)
+    }
+
+    private func likeCount(_ post: Post) -> Int {
+        ownedBySocial ? post.likeCount : community.likeCount(post)
+    }
+
+    private func toggleLike(_ post: Post) {
+        if ownedBySocial {
+            social.toggleLike(post.id)
+        } else {
+            community.toggleLike(post)
+        }
+    }
+
+    private func openReport(for post: Post) {
+        guard post.authorID != SocialStore.meID else { return }   // never your own post
+        banner = nil
+        withAnimation(.easeOut(duration: 0.15)) {
+            reportTarget = ReportTarget(kind: .post, contentID: post.id, reportedUserID: post.authorID, excerpt: post.text)
+        }
+    }
+
+    /// Back returns to the Group Feed for group posts, otherwise to the previous screen (the feed).
+    private func goBack() {
+        if let groupID = post?.groupID {
+            router.popTo(.community(.groupFeed(groupID: groupID)))
+        } else {
+            router.pop()
+        }
     }
 }
