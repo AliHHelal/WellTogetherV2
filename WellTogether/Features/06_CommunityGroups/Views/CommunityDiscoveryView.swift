@@ -1,8 +1,7 @@
 import SwiftUI
 
-// Community Discovery — Feature 6
-// OWNER: Hussain
-// ----------------------------------------------------------------------------
+// Community Discovery — Feature 6 · OWNER: Hussain
+// Design: Figma "Community Discovery" (16:2047) · design document page 45.
 //
 // SPEC (design document, page 45):
 //   Search and category filters help members find a relevant community. Public
@@ -19,17 +18,92 @@ import SwiftUI
 //     group).
 //   • Create Group button — Sets up a member-led community → Create Group.
 //
-// HOW TO BUILD THIS SCREEN:
-//   1. Wrap the content in WTScreen(title:) { … } and use the components in Core/Components.
-//   2. Read data from your stores with @Environment (see AppEnvironment).
-//   3. Navigate with router.push(.feature(.screen)) — routes live in this feature's *Route.swift.
-//   4. Keep logic in a ViewModel / repository (see docs/TEAM_GUIDE.md), not in the view.
-//   5. Replace the ScreenPlaceholder below with your real UI.
+// MVVM: search + category filtering live in CommunityDiscoveryViewModel; data in CommunityStore.
 
 struct CommunityDiscoveryView: View {
+    @Environment(CommunityStore.self) private var community
+    @Environment(Router.self) private var router
+    @State private var viewModel = CommunityDiscoveryViewModel()
 
     var body: some View {
-        ScreenPlaceholder(title: "Community Discovery", feature: "Feature 6", owner: "Hussain",
-                          summary: "Search and category filters help members find a relevant community. Public and private groups are labelled before joining.")
+        @Bindable var vm = viewModel
+        let results = vm.filtered(community.groups)
+
+        WTScreen(title: "Community", subtitle: "Find a group that fits your interests.") {
+            VStack(alignment: .leading, spacing: WTSpace.m) {
+                WTSearchField(text: $vm.search, prompt: "Search communities")
+
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        ForEach([CommunityDiscoveryViewModel.allCategories] + community.categories, id: \.self) { category in
+                            SelectableChip(title: category, isSelected: vm.category == category) {
+                                vm.category = category
+                            }
+                        }
+                    }
+                    .padding(.vertical, 2)
+                }
+
+                if results.isEmpty {
+                    EmptyStateView(systemImage: "magnifyingglass",
+                                   title: "No communities found",
+                                   message: "Try a different search or category, or create your own group.")
+                } else {
+                    ForEach(results) { group in
+                        GroupCard(group: group)
+                    }
+                }
+            }
+        }
+        .safeAreaInset(edge: .bottom) {
+            WTBottomBar {
+                PrimaryButton(title: "Create Group", systemImage: "plus") {
+                    router.push(.community(.createGroup))
+                }
+            }
+        }
+        .wtBackPill("Home Dashboard")
+    }
+}
+
+private struct GroupCard: View {
+    let group: CommunityGroup
+    @Environment(CommunityStore.self) private var community
+    @Environment(Router.self) private var router
+
+    var body: some View {
+        let membership = community.membership(of: group.id)
+
+        Button {
+            router.push(.community(.groupDetails(groupID: group.id)))
+        } label: {
+            WTCard {
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack(alignment: .top, spacing: 12) {
+                        IconTile(systemName: "person.3.fill", tint: WTColor.blue)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(group.name).font(.body.weight(.semibold)).foregroundStyle(WTColor.textPrimary)
+                            Text("\(group.category) · \(group.memberCountText)").wtSecondaryText()
+                        }
+                        Spacer(minLength: 8)
+                        Image(systemName: "chevron.right")
+                            .font(.footnote.weight(.semibold)).foregroundStyle(WTColor.textMuted)
+                    }
+                    Text(group.about)
+                        .font(.subheadline).foregroundStyle(WTColor.textSecondary)
+                        .multilineTextAlignment(.leading).lineLimit(2)
+                    HStack(spacing: 8) {
+                        PrivacyPill(group: group)
+                        MembershipPill(membership: membership)
+                        if group.isPrivate && membership == .none {
+                            Text("Request to join").font(.footnote).foregroundStyle(WTColor.textSecondary)
+                        }
+                    }
+                }
+            }
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .combine)
+        .accessibilityHint("Opens the group information")
     }
 }

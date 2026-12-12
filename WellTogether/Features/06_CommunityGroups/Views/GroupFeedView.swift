@@ -1,8 +1,7 @@
 import SwiftUI
 
-// Group Feed — Feature 6
-// OWNER: Hussain
-// ----------------------------------------------------------------------------
+// Group Feed — Feature 6 · OWNER: Hussain
+// Design: Figma "Group Feed" (16:2352) and "Leave Group (confirm)" (16:2413) · design document page 47.
 //
 // SPEC (design document, page 47):
 //   The joined state of a group. Discussion posts keep author, time and
@@ -23,18 +22,141 @@ import SwiftUI
 //   • Leave Group button — Shows a confirmation: Leave → Community Discovery;
 //     Stay → Group Feed.
 //
-// HOW TO BUILD THIS SCREEN:
-//   1. Wrap the content in WTScreen(title:) { … } and use the components in Core/Components.
-//   2. Read data from your stores with @Environment (see AppEnvironment).
-//   3. Navigate with router.push(.feature(.screen)) — routes live in this feature's *Route.swift.
-//   4. Keep logic in a ViewModel / repository (see docs/TEAM_GUIDE.md), not in the view.
-//   5. Replace the ScreenPlaceholder below with your real UI.
+// Posts come from CommunityStore (demo posts) and SocialStore (posts written with Create Post whose
+// `groupID` is this group). Posts an admin removed (ModerationStore) are hidden. `myPostCount` is kept
+// accurate here and the badge rules are re-checked when it changes ("Community Voice").
 
 struct GroupFeedView: View {
     let groupID: String
 
+    @Environment(CommunityStore.self) private var community
+    @Environment(SocialStore.self) private var social
+    @Environment(ProfileStore.self) private var profile
+    @Environment(ModerationStore.self) private var moderation
+    @Environment(AppEnvironment.self) private var env
+    @Environment(Router.self) private var router
+    @State private var showLeaveConfirm = false
+
     var body: some View {
-        ScreenPlaceholder(title: "Group Feed", feature: "Feature 6", owner: "Hussain",
-                          summary: "The joined state of a group. Discussion posts keep author, time and labelled actions visible.")
+        Group {
+            if let group = community.group(id: groupID) {
+                content(group)
+            } else {
+                WTScreen(title: "Group Feed") {
+                    EmptyStateView(systemImage: "person.3", title: "Group not found")
+                }
+            }
+        }
+        .wtBackPill("Group Details")
+    }
+
+    @ViewBuilder
+    private func content(_ group: CommunityGroup) -> some View {
+        let membership = community.membership(of: group.id)
+        let isInside = membership == .member || membership == .host
+
+        WTScreen(title: group.name) {
+            VStack(alignment: .leading, spacing: WTSpace.m) {
+                if isInside {
+                    feed(group, membership: membership)
+                } else {
+                    LockedContentCard(title: "Join to see the discussion",
+                                      message: group.isPrivate ? "Private groups unlock after the host approves your request."
+                                                               : "Join this group to read and write posts.")
+                    PrimaryButton(title: "Open Group Details") {
+                        router.push(.community(.groupDetails(groupID: group.id)))
+                    }
+                }
+            }
+        }
+        .safeAreaInset(edge: .bottom) {
+            if isInside {
+                WTBottomBar {
+                    PrimaryButton(title: "Write a Group Post", systemImage: "square.and.pencil") {
+                        router.push(.social(.createPost(draft: PostDraft(audience: .group, groupID: group.id))))
+                    }
+                    if membership == .member {
+                        DestructiveButton(title: "Leave Group", systemImage: "rectangle.portrait.and.arrow.right") {
+                            withAnimation(.easeOut(duration: 0.15)) { showLeaveConfirm = true }
+                        }
+                    }
+                }
+            }
+        }
+        .overlay {
+            if showLeaveConfirm {
+                WTConfirmDialog(
+                    title: "Leave this group?",
+                    message: "You will stop seeing \(group.name) discussions. You can join again later\(group.isPrivate ? ", but a private group needs the host to approve you again" : "").",
+                    confirmTitle: "Leave Group",
+                    cancelTitle: "Stay",
+                    onConfirm: {
+                        showLeaveConfirm = false
+                        community.leave(group.id)
+                        env.refreshBadges()
+                        router.popTo(.community(.discovery))
+                    },
+                    onCancel: { withAnimation(.easeOut(duration: 0.15)) { showLeaveConfirm = false } })
+            }
+        }
+        .task { syncPostCount() }
+        .onChange(of: social.posts.count) { _, _ in syncPostCount() }
+    }
+
+    // MARK: Feed
+
+    @ViewBuilder
+    private func feed(_ group: CommunityGroup, membership: GroupMembership) -> some View {
+        let posts = community.feed(for: group.id, socialPosts: social.posts)
+            .filter { !moderation.isRemoved($0.id) }
+
+        Button {
+            router.push(.community(.groupMembers(groupID: group.id)))
+        } label: {
+            WTCard {
+                HStack(spacing: 12) {
+                    IconTile(systemName: "person.3.fill", tint: WTColor.blue)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(group.memberCountText).font(.body.weight(.medium)).foregroundStyle(WTColor.textPrimary)
+                        HStack(spacing: 8) {
+                            PrivacyPill(group: group)
+                            MembershipPill(membership: membership)
+                        }
+                    }
+                    Spacer(minLength: 8)
+                    Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(WTColor.textMuted)
+                }
+            }
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .combine)
+        .accessibilityHint("Opens the member list")
+
+        if posts.isEmpty {
+            EmptyStateView(systemImage: "text.bubble", title: "No posts yet",
+                           message: "Be the first to start a conversation in this group.")
+        } else {
+            ForEach(posts) { post in
+                GroupPostCard(post: post, authorName: authorName(post.authorID))
+            }
+        }
+
+        LinkButton(title: "Group Information", systemImage: "info.circle") {
+            router.push(.community(.groupDetails(groupID: group.id)))
+        }
+        if membership == .host {
+            Text("You are the host, so you stay in this group. Hosts cannot leave their own group.")
+                .font(.footnote).foregroundStyle(WTColor.textSecondary)
+        }
+    }
+
+    private func authorName(_ id: String) -> String {
+        id == CommunityStore.meID ? profile.profile.displayName : social.name(of: id)
+    }
+
+    private func syncPostCount() {
+        let before = community.myPostCount
+        community.syncMyPostCount(from: social.posts)
+        if community.myPostCount != before { env.refreshBadges() }   // "Community Voice"
     }
 }

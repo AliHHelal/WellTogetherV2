@@ -1,8 +1,7 @@
 import SwiftUI
 
-// Group Details — Feature 6
-// OWNER: Hussain
-// ----------------------------------------------------------------------------
+// Group Details — Feature 6 · OWNER: Hussain
+// Design: Figma "Group Details" (16:2136) and "(private)" (16:2230) · design document page 46.
 //
 // SPEC (design document, page 46):
 //   Pre-join information. About, privacy, guidelines and member count appear
@@ -19,18 +18,104 @@ import SwiftUI
 //     Group Feed.
 //   • Back to Discovery link — Leaves without joining → Community Discovery.
 //
-// HOW TO BUILD THIS SCREEN:
-//   1. Wrap the content in WTScreen(title:) { … } and use the components in Core/Components.
-//   2. Read data from your stores with @Environment (see AppEnvironment).
-//   3. Navigate with router.push(.feature(.screen)) — routes live in this feature's *Route.swift.
-//   4. Keep logic in a ViewModel / repository (see docs/TEAM_GUIDE.md), not in the view.
-//   5. Replace the ScreenPlaceholder below with your real UI.
+// States of this one screen: public (not joined) · private (limited view + request) ·
+// request sent · joined / host.  After a join the badge rules are re-checked (env.refreshBadges()).
 
 struct GroupDetailsView: View {
     let groupID: String
 
+    @Environment(CommunityStore.self) private var community
+    @Environment(NotificationStore.self) private var notifications
+    @Environment(AppEnvironment.self) private var env
+    @Environment(Router.self) private var router
+    @State private var viewModel = GroupDetailsViewModel()
+
     var body: some View {
-        ScreenPlaceholder(title: "Group Details", feature: "Feature 6", owner: "Hussain",
-                          summary: "Pre-join information. About, privacy, guidelines and member count appear before the join action.")
+        Group {
+            if let group = community.group(id: groupID) {
+                content(group)
+            } else {
+                WTScreen(title: "Group Details") {
+                    EmptyStateView(systemImage: "person.3", title: "Group not found")
+                }
+            }
+        }
+        .wtBackPill("Community Discovery")
+    }
+
+    @ViewBuilder
+    private func content(_ group: CommunityGroup) -> some View {
+        let membership = community.membership(of: group.id)
+        let canSeeInside = !group.isPrivate || membership == .member || membership == .host
+
+        WTScreen(title: "Group Details") {
+            VStack(alignment: .leading, spacing: WTSpace.m) {
+                GroupHeaderCard(group: group, membership: membership)
+
+                if membership == .pending {
+                    InlineMessage(text: "Request sent. The host will review it, and the discussion unlocks once you are approved.",
+                                  kind: .info)
+                }
+                if membership == .host {
+                    InlineMessage(text: "You are the host of this group. Hosts look after their own group's discussion. Platform-wide moderation stays with the admins.",
+                                  kind: .info)
+                }
+
+                sectionCard("About this group") {
+                    Text(group.about).font(.body).foregroundStyle(WTColor.textPrimary)
+                }
+
+                sectionCard("Community guidelines") {
+                    Text(group.guidelines).font(.body).foregroundStyle(WTColor.textPrimary)
+                }
+                NavRow(systemImage: "person.2.fill", tint: WTColor.blue, title: "Members",
+                       subtitle: "View public member list") {
+                    router.push(.community(.groupMembers(groupID: group.id)))
+                }
+                if !canSeeInside {
+                    LockedContentCard(title: "Discussion is locked",
+                                      message: "The feed stays locked until the host approves your request.")
+                }
+
+                if membership == .pending && AppConfig.showDeveloperTools {
+                    LinkButton(title: "Demo: simulate host approval", systemImage: "wand.and.stars") {
+                        viewModel.simulateApproval(of: group, into: community, notifications: notifications, env: env)
+                    }
+                }
+
+                LinkButton(title: "Back to Discovery") { router.popTo(.community(.discovery)) }
+            }
+        }
+        .safeAreaInset(edge: .bottom) { bottomBar(group, membership: membership) }
+    }
+
+    @ViewBuilder
+    private func bottomBar(_ group: CommunityGroup, membership: GroupMembership) -> some View {
+        WTBottomBar {
+            switch membership {
+            case .none:
+                PrimaryButton(title: group.isPrivate ? "Request to Join" : "Join Group",
+                              systemImage: group.isPrivate ? "lock.open.fill" : "person.badge.plus") {
+                    if viewModel.join(group, into: community, notifications: notifications, env: env) == .joined {
+                        router.push(.community(.groupFeed(groupID: group.id)))
+                    }
+                }
+            case .pending:
+                SecondaryButton(title: "Cancel Request") { community.cancelRequest(group.id) }
+            case .member, .host:
+                PrimaryButton(title: "Open Group Feed", systemImage: "text.bubble.fill") {
+                    router.push(.community(.groupFeed(groupID: group.id)))
+                }
+            }
+        }
+    }
+
+    private func sectionCard<Body: View>(_ title: String, @ViewBuilder body: @escaping () -> Body) -> some View {
+        WTCard {
+            VStack(alignment: .leading, spacing: 8) {
+                SectionLabel(title)
+                body()
+            }
+        }
     }
 }
