@@ -1,34 +1,85 @@
 import SwiftUI
 
-// Recommendations Dashboard — Feature 9
-// OWNER: Ali Hussain & Amjad Hussain
-// ----------------------------------------------------------------------------
+// Recommendations Dashboard — Feature 9 · OWNERS: Ali Hussain & Amjad Hussain
+// Design: Figma "Recommendations Dashboard" (19:2676) · design document page 58.
 //
-// SPEC (design document, page 58):
-//   Illustrative recommendations based on saved preferences, NOT a medical
-//   assessment. This is the proposed advanced feature; AI content is
-//   illustrative and non-medical.
-//
-// UI elements → what they do:
-//   • Header / Back — Returns to the previous screen.
-//   • Your preferences summary — Shows the saved preferences the
-//     suggestions are based on.
-//   • Suggestion cards — Each shows 'Suggested because: …' → Recommendation
-//     Details.
-//   • Update Preferences button → Personalization Questionnaire.
-//   • Ask AI Wellness Assistant button → AI Wellness Assistant.
-//
-// HOW TO BUILD THIS SCREEN:
-//   1. Wrap the content in WTScreen(title:) { … } and use the components in Core/Components.
-//   2. Read data from your stores with @Environment (see AppEnvironment).
-//   3. Navigate with router.push(.feature(.screen)) — routes live in this feature's *Route.swift.
-//   4. Keep logic in a ViewModel / repository (see docs/TEAM_GUIDE.md), not in the view.
-//   5. Replace the ScreenPlaceholder below with your real UI.
+// Illustrative recommendations based on saved preferences — NOT a medical assessment.
+// This is the proposed advanced feature; AI content is illustrative and non-medical.
 
 struct RecommendationsDashboardView: View {
+    @Environment(RecommendationStore.self) private var recommendations
+    @Environment(WorkoutStore.self) private var workouts
+    @Environment(ProfileStore.self) private var profile
+    @Environment(Router.self) private var router
 
     var body: some View {
-        ScreenPlaceholder(title: "Recommendations Dashboard", feature: "Feature 9", owner: "Ali Hussain & Amjad Hussain",
-                          summary: "Illustrative recommendations based on saved preferences, NOT a medical assessment. This is the proposed advanced feature; AI content is illustrative and non-medical.")
+        let prefs = recommendations.preferences
+        let suggestions = recommendations.recommendations(exercises: workouts.exercises)
+
+        WTScreen(title: "For You",
+                 subtitle: "Illustrative, non-medical suggestions based on your saved preferences.") {
+            VStack(alignment: .leading, spacing: WTSpace.m) {
+                WTCard {
+                    VStack(alignment: .leading, spacing: 10) {
+                        SectionLabel("Your preferences")
+                        FlowLayout(spacing: 8) {
+                            StatusPill(text: prefs.goal.title, tint: WTColor.orange)
+                            StatusPill(text: prefs.experience.title, tint: WTColor.lime)
+                            StatusPill(text: "\(profile.profile.weeklyTarget) / week", tint: WTColor.blue)
+                        }
+                    }
+                }
+
+                ForEach(suggestions) { suggestion in
+                    Button {
+                        router.push(.recommendations(.details(recommendationID: suggestion.id)))
+                    } label: {
+                        WTCard {
+                            VStack(alignment: .leading, spacing: 10) {
+                                HStack(spacing: 12) {
+                                    IconTile(systemName: suggestion.symbol, tint: WTColor.violet)
+                                    VStack(alignment: .leading, spacing: 0) {
+                                        Text(suggestion.title).font(.body.weight(.medium)).foregroundStyle(WTColor.textPrimary)
+                                        Text(subtitle(for: suggestion)).wtSecondaryText()
+                                    }
+                                    Spacer(minLength: 8)
+                                    Image(systemName: "chevron.right").font(.footnote.weight(.semibold))
+                                        .foregroundStyle(WTColor.textMuted)
+                                }
+                                if suggestion.kind == .workout, let why = suggestion.reasons.first {
+                                    Text("Suggested because: \(why)")
+                                        .font(.footnote).foregroundStyle(WTColor.textSecondary)
+                                        .fixedSize(horizontal: false, vertical: true)
+                                }
+                            }
+                        }
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityElement(children: .combine)
+                    .accessibilityHint("Shows why this was suggested")
+                }
+
+                InlineMessage(text: "Not medical advice. Talk to a qualified professional about health concerns.",
+                              kind: .info)
+            }
+        }
+        .safeAreaInset(edge: .bottom) {
+            WTBottomBar {
+                PrimaryButton(title: "Ask AI Wellness Assistant") {
+                    router.push(.recommendations(.assistant(contextID: nil)))
+                }
+                SecondaryButton(title: "Update Preferences") {
+                    router.push(.recommendations(.questionnaire))
+                }
+            }
+        }
+        .wtBackPill("Home Dashboard")
+    }
+
+    private func subtitle(for suggestion: Recommendation) -> String {
+        if suggestion.kind == .workout, let minutes = suggestion.minutes {
+            return "\(minutes) min · \(suggestion.exerciseIDs.count) exercises"
+        }
+        return "General habit suggestion"
     }
 }
