@@ -24,9 +24,9 @@ enum AppConfig {
 
     // MARK: AI Wellness Assistant (Feature 9 · Ali)
 
-    /// The Cloudflare Worker in backend/ai-proxy, e.g. URL(string: "https://welltogether-ai.<subdomain>.workers.dev").
-    /// Not a secret. Leave `nil` until the Worker is deployed; the assistant then uses the built-in mock replies.
-    static let aiProxyURL: URL? = nil
+    /// The Cloudflare Worker in backend/ai-proxy. Not a secret (the OpenRouter key stays on the Worker).
+    /// Set to `nil` to use only the built-in mock replies.
+    static let aiProxyURL: URL? = URL(string: "https://welltogether-ai.welltogether-group04.workers.dev")
 
     /// Only needed if you also set the optional CLIENT_TOKEN secret on the Worker.
     /// It ships inside the app, so it is NOT a secret and not real authentication.
