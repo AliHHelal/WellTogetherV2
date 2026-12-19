@@ -2,6 +2,7 @@ import SwiftUI
 
 // Member Progress — Feature 10
 // OWNER: Sayed Hadi
+// Design: Figma "Member Progress" and "Member Progress (advisor)".
 // ----------------------------------------------------------------------------
 //
 // SPEC (design document, page 64):
@@ -21,20 +22,215 @@ import SwiftUI
 //   • Write Training Feedback — Carries member and training context into the
 //     form → Feedback Form.
 //   • button Back to My Dashboard link — Returns to the role dashboard.
-//
-// HOW TO BUILD THIS SCREEN:
-//   1. Wrap the content in WTScreen(title:) { … } and use the components in Core/Components.
-//   2. Read data from your stores with @Environment (see AppEnvironment).
-//   3. Navigate with router.push(.feature(.screen)) — routes live in this feature's *Route.swift.
-//   4. Keep logic in a ViewModel / repository (see docs/TEAM_GUIDE.md), not in the view.
-//   5. Replace the ScreenPlaceholder below with your real UI.
 
 struct MemberProgressView: View {
     let memberID: String
     let context: StaffContext
 
+    @Environment(SocialStore.self) private var social
+    @Environment(ProfileStore.self) private var profile
+    @Environment(FeedbackStore.self) private var feedback
+    @Environment(Router.self) private var router
+    @State private var period: ReviewPeriod = .week
+
+    private var memberName: String {
+        StaffRoster.name(of: memberID, meName: profile.profile.displayName, social: social)
+    }
+
     var body: some View {
-        ScreenPlaceholder(title: "Member Progress", feature: "Feature 10", owner: "Sayed Hadi",
-                          summary: "A shared, role-aware layout. The main view is the coach's training context; the advisor alternate is a mutually exclusive variant, not an extra screen or an access toggle.")
+        Group {
+            if StaffRoster.isAssigned(memberID, to: context) {
+                content
+            } else {
+                WTScreen(title: "Member Progress") {
+                    EmptyStateView(systemImage: "person.crop.circle.badge.xmark", title: "Not assigned to you",
+                                   message: "You can only review members on your own roster.")
+                }
+            }
+        }
+        .wtBackPill(context == .coach ? "Fitness Coach Dashboard" : "Advisor Dashboard")
+        .staffOnly(context)
+    }
+
+    private var content: some View {
+        let history = feedback.sent(by: context.role, to: memberID)
+
+        return WTScreen(title: memberName) {
+            VStack(alignment: .leading, spacing: WTSpace.m) {
+                StaffScopePill(context: context)
+
+                FilterChips(options: ReviewPeriod.allCases, selection: $period) { $0.title }
+
+                // Two mutually exclusive variants. Each one reads ONLY its own permitted stores.
+                switch context {
+                case .coach:
+                    CoachTrainingSection(memberID: memberID, period: period)
+                case .advisor:
+                    AdvisorWellnessSection(memberID: memberID, period: period)
+                }
+
+                SectionLabel("Your feedback to \(memberName)")
+                if history.isEmpty {
+                    Text("No feedback sent yet.").wtSecondaryText()
+                } else {
+                    ForEach(history.prefix(3)) { message in
+                        WTCard(padding: 12) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(message.subject).font(.subheadline.weight(.semibold)).foregroundStyle(WTColor.textPrimary)
+                                Text("\(message.category) · \(message.date.relativeText) · \(message.isRead ? "Read" : "Not read yet")")
+                                    .font(.footnote).foregroundStyle(WTColor.textSecondary)
+                            }
+                        }
+                        .accessibilityElement(children: .combine)
+                    }
+                }
+            }
+        }
+        .safeAreaInset(edge: .bottom) {
+            WTBottomBar {
+                PrimaryButton(title: context == .coach ? "Write Training Feedback" : "Write Nutrition Feedback",
+                              systemImage: "square.and.pencil") {
+                    router.push(.feedback(.feedbackForm(memberID: memberID, context: context)))
+                }
+                LinkButton(title: "Back to My Dashboard") { router.popToRoot() }
+            }
+        }
+    }
+}
+
+// MARK: - Coach variant: training only
+
+/// Reads WorkoutStore only. Meals and wellness check-ins are never available here.
+private struct CoachTrainingSection: View {
+    let memberID: String
+    let period: ReviewPeriod
+
+    @Environment(WorkoutStore.self) private var workouts
+    @Environment(ProfileStore.self) private var profile
+    @Environment(SettingsStore.self) private var settings
+
+    var body: some View {
+        let training = CoachDataAccess.training(for: memberID, period: period, workouts: workouts,
+                                                myWeeklyTarget: profile.profile.weeklyTarget)
+
+        WTCard {
+            VStack(alignment: .leading, spacing: 12) {
+                Text("Weekly workouts").wtSectionLabel()
+                HStack(alignment: .top, spacing: WTSpace.l) {
+                    StatBlock(label: "This week", value: "\(training.sessionsThisWeek) / \(training.weeklyTarget)",
+                              tint: WTColor.limeText)
+                    StatBlock(label: "Sessions", value: "\(training.sessions.count)")
+                    StatBlock(label: "Minutes", value: "\(training.minutes)")
+                    Spacer(minLength: 0)
+                }
+                WTProgressBar(value: Double(training.sessionsThisWeek) / Double(max(training.weeklyTarget, 1)))
+                Text("Volume in the last \(period.title): \(settings.weightText(training.volumeKg))")
+                    .font(.footnote).foregroundStyle(WTColor.textSecondary)
+            }
+        }
+        .accessibilityElement(children: .combine)
+
+        SectionLabel("Latest sessions")
+        if training.sessions.isEmpty {
+            EmptyStateView(systemImage: "dumbbell", title: "No sessions in the last \(period.title)")
+        } else {
+            WTCard(padding: 12) {
+                VStack(spacing: 0) {
+                    ForEach(Array(training.sessions.prefix(6).enumerated()), id: \.element.id) { index, session in
+                        if index > 0 { WTDivider() }
+                        HStack(spacing: 12) {
+                            IconTile(systemName: "dumbbell.fill", tint: WTColor.orange, size: 36)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(session.name).font(.subheadline.weight(.semibold)).foregroundStyle(WTColor.textPrimary)
+                                Text("\(session.date.shortDay) · \(session.minutes) min · \(session.sets) sets")
+                                    .font(.footnote).foregroundStyle(WTColor.textSecondary)
+                            }
+                            Spacer(minLength: 0)
+                        }
+                        .padding(.vertical, 8)
+                        .accessibilityElement(children: .combine)
+                    }
+                }
+            }
+        }
+    }
+}
+
+// MARK: - Advisor variant: nutrition + wellness only
+
+/// Reads NutritionStore and WellnessStore only. Workout sets and loads are never available here.
+private struct AdvisorWellnessSection: View {
+    let memberID: String
+    let period: ReviewPeriod
+
+    @Environment(NutritionStore.self) private var nutrition
+    @Environment(WellnessStore.self) private var wellness
+
+    var body: some View {
+        let summary = AdvisorDataAccess.nutritionWellness(for: memberID, period: period,
+                                                          nutrition: nutrition, wellness: wellness)
+
+        WTCard {
+            VStack(alignment: .leading, spacing: 12) {
+                Text("Nutrition and wellness").wtSectionLabel()
+                HStack(alignment: .top, spacing: WTSpace.l) {
+                    StatBlock(label: "Avg kcal", value: StaffFormat.calories(summary.averageCalories))
+                    StatBlock(label: "Water", value: StaffFormat.litres(summary.averageWaterML), unit: "L", tint: WTColor.blue)
+                    StatBlock(label: "Sleep", value: StaffFormat.hours(summary.averageSleepHours), unit: "h")
+                    Spacer(minLength: 0)
+                }
+                if let calories = summary.averageCalories {
+                    WTProgressBar(value: calories / max(summary.calorieGoal, 1))
+                    Text("\(StaffFormat.calories(calories)) of \(StaffFormat.calories(summary.calorieGoal)) kcal goal · \(summary.daysLogged) days logged")
+                        .font(.footnote).foregroundStyle(WTColor.textSecondary)
+                } else {
+                    Text("No meals logged in the last \(period.title).").font(.footnote).foregroundStyle(WTColor.textSecondary)
+                }
+                Text("Check-in streak: \(summary.checkInStreak) days · Hydration goal met \(summary.hydrationDaysMet) of the last 7 days")
+                    .font(.footnote).foregroundStyle(WTColor.textSecondary)
+            }
+        }
+        .accessibilityElement(children: .combine)
+
+        SectionLabel("Recent check-ins")
+        if summary.recentCheckIns.isEmpty {
+            EmptyStateView(systemImage: "checklist", title: "No check-ins in the last \(period.title)")
+        } else {
+            WTCard(padding: 12) {
+                VStack(spacing: 0) {
+                    ForEach(Array(summary.recentCheckIns.enumerated()), id: \.element.id) { index, checkIn in
+                        if index > 0 { WTDivider() }
+                        HStack(spacing: 12) {
+                            IconTile(systemName: "heart.text.square.fill", tint: WTColor.blue, size: 36)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(checkIn.date.shortDay).font(.subheadline.weight(.semibold)).foregroundStyle(WTColor.textPrimary)
+                                Text(checkInLine(checkIn)).font(.footnote).foregroundStyle(WTColor.textSecondary)
+                            }
+                            Spacer(minLength: 0)
+                        }
+                        .padding(.vertical, 8)
+                        .accessibilityElement(children: .combine)
+                    }
+                }
+            }
+        }
+
+        if !summary.goalNames.isEmpty {
+            SectionLabel("Wellness goals")
+            FlowLayout(spacing: 8) {
+                ForEach(summary.goalNames, id: \.self) { name in
+                    StatusPill(text: name, tint: WTColor.blue)
+                }
+            }
+        }
+    }
+
+    /// "Mood: Good · Water 2,000 ml · Sleep 7.4 h"
+    private func checkInLine(_ checkIn: CheckInSummary) -> String {
+        var parts: [String] = []
+        if let mood = checkIn.mood { parts.append("Mood: \(mood)") }
+        parts.append("Water \(Format.number(checkIn.waterML)) ml")
+        if checkIn.sleepHours > 0 { parts.append("Sleep \(Format.number(checkIn.sleepHours, decimals: 1)) h") }
+        return parts.joined(separator: " · ")
     }
 }
