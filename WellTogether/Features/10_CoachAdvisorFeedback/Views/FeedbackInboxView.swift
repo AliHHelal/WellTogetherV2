@@ -2,6 +2,7 @@ import SwiftUI
 
 // Member Feedback Inbox — Feature 10
 // OWNER: Sayed Hadi
+// Design: Figma "Member Feedback Inbox_Sayed_202401416".
 // ----------------------------------------------------------------------------
 //
 // SPEC (design document, page 66):
@@ -17,18 +18,108 @@ import SwiftUI
 //     Details (advisor message).
 //   • Your support team — Shows the scope of each assigned support role.
 //   • Return Home button — Returns to the member dashboard → Home Dashboard.
-//
-// HOW TO BUILD THIS SCREEN:
-//   1. Wrap the content in WTScreen(title:) { … } and use the components in Core/Components.
-//   2. Read data from your stores with @Environment (see AppEnvironment).
-//   3. Navigate with router.push(.feature(.screen)) — routes live in this feature's *Route.swift.
-//   4. Keep logic in a ViewModel / repository (see docs/TEAM_GUIDE.md), not in the view.
-//   5. Replace the ScreenPlaceholder below with your real UI.
 
 struct FeedbackInboxView: View {
+    @Environment(FeedbackStore.self) private var feedback
+    @Environment(Router.self) private var router
+    @State private var filter: InboxFilter = .all
 
     var body: some View {
-        ScreenPlaceholder(title: "Member Feedback Inbox", feature: "Feature 10", owner: "Sayed Hadi",
-                          summary: "The member's view of received guidance. Sender roles and subjects are explicit; members cannot see staff dashboards or other members.")
+        let inbox = feedback.inbox(for: SocialStore.meID)
+        let shown = filter.apply(inbox)
+
+        WTScreen(title: "Coach Feedback",
+                 subtitle: feedback.unreadCount == 0 ? "All caught up" : "\(feedback.unreadCount) unread") {
+            VStack(alignment: .leading, spacing: WTSpace.m) {
+                FilterChips(options: InboxFilter.allCases, selection: $filter) { $0.rawValue }
+
+                if inbox.isEmpty {
+                    EmptyStateView(systemImage: "tray",
+                                   title: "No feedback yet",
+                                   message: "When your coach or advisor sends guidance, it appears here.")
+                } else if shown.isEmpty {
+                    EmptyStateView(systemImage: "line.3.horizontal.decrease.circle",
+                                   title: filter == .unread ? "No unread messages" : "Nothing here",
+                                   message: "Try another filter.")
+                } else {
+                    ForEach(shown) { message in
+                        row(message)
+                    }
+                }
+
+                supportTeam
+            }
+        }
+        .safeAreaInset(edge: .bottom) {
+            WTBottomBar {
+                PrimaryButton(title: "Return Home") { router.openTab(.home) }
+            }
+        }
+        .wtBackPill("Home Dashboard")
+        .memberOnly()
+    }
+
+    private func row(_ message: FeedbackMessage) -> some View {
+        Button {
+            router.push(.feedback(.details(feedbackID: message.id)))
+        } label: {
+            HStack(alignment: .top, spacing: 12) {
+                Circle()
+                    .fill(message.isRead ? Color.clear : WTColor.violet)
+                    .frame(width: 10, height: 10)
+                    .padding(.top, 6)
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack(spacing: 6) {
+                        StatusPill(text: message.roleLabel, tint: WTColor.violet)
+                        StatusPill(text: message.isRead ? "Read" : "Unread",
+                                   tint: message.isRead ? WTColor.textSecondary : WTColor.textPrimary)
+                    }
+                    Text(message.subject)
+                        .font(.body.weight(message.isRead ? .regular : .semibold))
+                        .foregroundStyle(WTColor.textPrimary)
+                        .multilineTextAlignment(.leading)
+                    Text("\(message.senderName) · \(message.area) · \(message.date.relativeText)")
+                        .font(.footnote)
+                        .foregroundStyle(WTColor.textSecondary)
+                }
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.right")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(WTColor.textMuted)
+                    .padding(.top, 6)
+            }
+            .padding(14)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .wtGlass()
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("\(message.isRead ? "" : "Unread. ")\(message.roleLabel) \(message.senderName): \(message.subject). \(message.date.relativeText)")
+    }
+
+    private var supportTeam: some View {
+        WTCard {
+            VStack(alignment: .leading, spacing: 12) {
+                Text("Your support team").wtSectionLabel()
+                teamRow(name: DemoAccount.account(for: .fitnessCoach)?.displayName ?? "Your coach",
+                        role: "Fitness Coach", scope: "Sees training data only")
+                WTDivider()
+                teamRow(name: DemoAccount.account(for: .advisor)?.displayName ?? "Your advisor",
+                        role: "Advisor", scope: "Sees nutrition and wellness only")
+            }
+        }
+    }
+
+    private func teamRow(name: String, role: String, scope: String) -> some View {
+        HStack(spacing: 12) {
+            PersonAvatar(member: Member(id: "staff-" + role, displayName: name, bio: ""), size: 40)
+            VStack(alignment: .leading, spacing: 0) {
+                Text(name).font(.body.weight(.medium)).foregroundStyle(WTColor.textPrimary)
+                Text("\(role) · \(scope)").font(.footnote).foregroundStyle(WTColor.textSecondary)
+            }
+            Spacer(minLength: 0)
+        }
+        .accessibilityElement(children: .combine)
     }
 }

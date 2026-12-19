@@ -2,6 +2,7 @@ import SwiftUI
 
 // Advisor Dashboard — Feature 10
 // OWNER: Sayed Hadi
+// Design: Figma "Advisor Dashboard_Sayed_202401416".
 // ----------------------------------------------------------------------------
 //
 // SPEC (design document, page 63):
@@ -19,18 +20,31 @@ import SwiftUI
 //   • Review Wellness button — Reviews nutrition totals, hydration and sleep
 //     before feedback → Member Progress (advisor context).
 //   • Log Out button — Ends the advisor session → Login.
-//
-// HOW TO BUILD THIS SCREEN:
-//   1. Wrap the content in WTScreen(title:) { … } and use the components in Core/Components.
-//   2. Read data from your stores with @Environment (see AppEnvironment).
-//   3. Navigate with router.push(.feature(.screen)) — routes live in this feature's *Route.swift.
-//   4. Keep logic in a ViewModel / repository (see docs/TEAM_GUIDE.md), not in the view.
-//   5. Replace the ScreenPlaceholder below with your real UI.
 
 struct AdvisorDashboardView: View {
+    @Environment(SessionStore.self) private var session
+    @Environment(SocialStore.self) private var social
+    @Environment(ProfileStore.self) private var profile
+    @Environment(FeedbackStore.self) private var feedback
+    @Environment(NutritionStore.self) private var nutrition   // nutrition + wellness ONLY — no WorkoutStore here
+    @Environment(WellnessStore.self) private var wellness
+    @Environment(Router.self) private var router
+    @State private var vm = StaffDashboardViewModel()
 
     var body: some View {
-        ScreenPlaceholder(title: "Advisor Dashboard", feature: "Feature 10", owner: "Sayed Hadi",
-                          summary: "A separate dashboard for assigned members' nutrition and wellness. Advisors never see workout sets or training loads.")
+        StaffWorkspace(context: .advisor, rows: rows, query: $vm.query,
+                       onOpen: { id in router.push(.feedback(.memberProgress(memberID: id, context: .advisor))) },
+                       onLogOut: { session.signOut() })
+            .wtBackPillIfPushed("Back", route: .feedback(.advisorDashboard))
+            .staffOnly(.advisor)
+    }
+
+    private var rows: [StaffMemberRow] {
+        StaffRoster.members(for: .advisor, meName: profile.profile.displayName, social: social).map { member -> StaffMemberRow in
+            let summary = AdvisorDataAccess.nutritionWellness(for: member.id, period: .week,
+                                                              nutrition: nutrition, wellness: wellness)
+            return StaffMemberRow(id: member.id, name: member.name, detail: summary.rowText,
+                                  reviewDue: feedback.isReviewDue(by: .advisor, for: member.id))
+        }
     }
 }
