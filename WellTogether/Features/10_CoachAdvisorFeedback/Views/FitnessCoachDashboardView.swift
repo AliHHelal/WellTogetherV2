@@ -2,6 +2,7 @@ import SwiftUI
 
 // Fitness Coach Dashboard — Feature 10
 // OWNER: Sayed Hadi
+// Design: Figma "Fitness Coach Dashboard_Sayed_202401416".
 // ----------------------------------------------------------------------------
 //
 // SPEC (design document, page 62):
@@ -20,18 +21,30 @@ import SwiftUI
 //   • Review Training button — Reviews workout adherence before sending
 //     guidance → Member Progress (coach context).
 //   • Log Out button — Ends the role session → Login.
-//
-// HOW TO BUILD THIS SCREEN:
-//   1. Wrap the content in WTScreen(title:) { … } and use the components in Core/Components.
-//   2. Read data from your stores with @Environment (see AppEnvironment).
-//   3. Navigate with router.push(.feature(.screen)) — routes live in this feature's *Route.swift.
-//   4. Keep logic in a ViewModel / repository (see docs/TEAM_GUIDE.md), not in the view.
-//   5. Replace the ScreenPlaceholder below with your real UI.
 
 struct FitnessCoachDashboardView: View {
+    @Environment(SessionStore.self) private var session
+    @Environment(SocialStore.self) private var social
+    @Environment(ProfileStore.self) private var profile
+    @Environment(FeedbackStore.self) private var feedback
+    @Environment(WorkoutStore.self) private var workouts      // training data ONLY — no nutrition / wellness stores here
+    @Environment(Router.self) private var router
+    @State private var vm = StaffDashboardViewModel()
 
     var body: some View {
-        ScreenPlaceholder(title: "Fitness Coach Dashboard", feature: "Feature 10", owner: "Sayed Hadi",
-                          summary: "An overview of assigned members' training. Coaches see workout progress and training feedback only, never meal diaries or private wellness check-ins.")
+        StaffWorkspace(context: .coach, rows: rows, query: $vm.query,
+                       onOpen: { id in router.push(.feedback(.memberProgress(memberID: id, context: .coach))) },
+                       onLogOut: { session.signOut() })
+            .wtBackPillIfPushed("Back", route: .feedback(.coachDashboard))
+            .staffOnly(.coach)
+    }
+
+    private var rows: [StaffMemberRow] {
+        StaffRoster.members(for: .coach, meName: profile.profile.displayName, social: social).map { member -> StaffMemberRow in
+            let training = CoachDataAccess.training(for: member.id, period: .week, workouts: workouts,
+                                                    myWeeklyTarget: profile.profile.weeklyTarget)
+            return StaffMemberRow(id: member.id, name: member.name, detail: training.weekText,
+                                  reviewDue: feedback.isReviewDue(by: .fitnessCoach, for: member.id))
+        }
     }
 }
