@@ -66,7 +66,7 @@ struct ChatMessage: Identifiable, Hashable {
 }
 
 /// The seam for the real language-model service.
-/// The prototype uses `MockAssistantService`; swap in a class that calls an LLM API later.
+/// `RemoteAssistantService` calls the AI proxy Worker; `MockAssistantService` is the offline fallback.
 protocol AssistantService {
     func reply(to message: String, context: Recommendation?) async -> String
 }

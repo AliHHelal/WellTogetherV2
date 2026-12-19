@@ -38,3 +38,9 @@ build/
 .build/
 .swiftpm/
 *.xcworkspace/xcuserdata/
+
+# ───────── AI proxy (Cloudflare Worker) ─────────
+# Local secrets for `wrangler dev` and wrangler's cache
+.dev.vars
+.dev.vars.*
+.wrangler/

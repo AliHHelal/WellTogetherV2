@@ -6,8 +6,9 @@ import Observation
 // │ OWNERS: Ali Hussain & Amjad Hussain (Feature 9)                          │
 // │                                                                          │
 // │ • Suggestions come from `RecommendationEngine` (rule based).             │
-// │ • The chat goes through `AssistantService`. Swap `MockAssistantService`  │
-// │   for a real LLM-backed implementation when the group is ready.          │
+// │ • The chat goes through `AssistantService`: RemoteAssistantService when  │
+// │   AppConfig.aiProxyURL is set (falls back to the mock on any failure),   │
+// │   MockAssistantService when it is nil.                                   │
 // └──────────────────────────────────────────────────────────────────────────┘
 
 @Observable
@@ -19,7 +20,10 @@ final class RecommendationStore {
     /// Which suggestion the current conversation is about (nil = general).
     private(set) var contextID: String?
 
-    @ObservationIgnored private var assistant: AssistantService = MockAssistantService()
+    @ObservationIgnored private var assistant: any AssistantService = {
+        guard let url = AppConfig.aiProxyURL else { return MockAssistantService() }
+        return RemoteAssistantService(endpoint: url, clientToken: AppConfig.aiClientToken)
+    }()
 
     private static let key = "recommendations.preferences"
 

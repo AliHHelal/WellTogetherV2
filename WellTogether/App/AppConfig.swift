@@ -21,4 +21,14 @@ enum AppConfig {
     /// Shows "Developer tools" (switch role, jump to any screen, reset demo data) in Settings.
     /// Set to false for the final demo if you don't want it visible.
     static let showDeveloperTools = true
+
+    // MARK: AI Wellness Assistant (Feature 9 · Ali)
+
+    /// The Cloudflare Worker in backend/ai-proxy, e.g. URL(string: "https://welltogether-ai.<subdomain>.workers.dev").
+    /// Not a secret. Leave `nil` until the Worker is deployed; the assistant then uses the built-in mock replies.
+    static let aiProxyURL: URL? = nil
+
+    /// Only needed if you also set the optional CLIENT_TOKEN secret on the Worker.
+    /// It ships inside the app, so it is NOT a secret and not real authentication.
+    static let aiClientToken: String? = nil
 }

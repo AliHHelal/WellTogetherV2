@@ -1,0 +1,14 @@
+{
+  "name": "welltogether-ai-proxy",
+  "private": true,
+  "type": "module",
+  "description": "Cloudflare Worker (free plan) between the WellTogether app and OpenRouter free models. Holds the API key as a secret.",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "test": "node --test test/*.test.mjs"
+  },
+  "devDependencies": {
+    "wrangler": "^4.0.0"
+  }
+}
