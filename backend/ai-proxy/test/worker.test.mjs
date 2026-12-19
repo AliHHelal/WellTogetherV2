@@ -1,0 +1,133 @@
+// Tests for the AI proxy Worker. Run with `npm test` (Node's built-in test runner, no network).
+// `fetch` is replaced with a stub, so OpenRouter is never called.
+import { test, afterEach } from "node:test";
+import assert from "node:assert/strict";
+import worker, { MAX_BODY_BYTES, MAX_MESSAGE, SYSTEM_PROMPT } from "../src/index.js";
+
+const KEY = "test-openrouter-key-do-not-leak";
+const env = (extra = {}) => ({ OPENROUTER_API_KEY: KEY, OPENROUTER_MODEL: "openrouter/free", ...extra });
+const realFetch = globalThis.fetch;
+afterEach(() => { globalThis.fetch = realFetch; });
+
+/** Replaces fetch with a stub; returns the list of calls it received. */
+function stubUpstream(respond) {
+  const calls = [];
+  globalThis.fetch = async (url, init) => { calls.push({ url, init }); return respond(); };
+  return calls;
+}
+const upstreamJSON = (body, status = 200) =>
+  new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+
+function chat(body, { headers = {}, method = "POST", path = "/chat" } = {}) {
+  const init = { method, headers: { "content-type": "application/json", ...headers } };
+  if (method !== "GET" && method !== "HEAD") init.body = typeof body === "string" ? body : JSON.stringify(body);
+  return new Request(`https://welltogether-ai.example.workers.dev${path}`, init);
+}
+
+/** Runs the Worker and returns { status, body, text }. */
+async function call(request, e = env()) {
+  const res = await worker.fetch(request, e);
+  const text = await res.text();
+  assert.ok(!text.includes(KEY), "the API key must never appear in a response");
+  return { status: res.status, body: JSON.parse(text), text };
+}
+
+test("GET /health returns ok", async () => {
+  const r = await call(chat(null, { method: "GET", path: "/health" }));
+  assert.equal(r.status, 200);
+  assert.deepEqual(r.body, { ok: true });
+});
+
+test("wrong method or path returns 404", async () => {
+  assert.equal((await call(chat(null, { method: "GET" }))).status, 404);
+  assert.equal((await call(chat({ message: "hi" }, { path: "/other" }))).status, 404);
+  assert.equal((await call(chat({ message: "hi" }, { method: "PUT" }))).status, 404);
+});
+
+test("missing, empty or oversize message returns 400", async () => {
+  const calls = stubUpstream(() => upstreamJSON({}));
+  assert.equal((await call(chat({}))).status, 400);
+  assert.equal((await call(chat({ message: "   " }))).status, 400);
+  assert.equal((await call(chat({ message: 42 }))).status, 400);
+  assert.equal((await call(chat({ message: "a".repeat(MAX_MESSAGE + 1) }))).status, 400);
+  assert.equal((await call(chat("not json"))).status, 400);
+  assert.equal((await call(chat("null"))).status, 400);
+  assert.equal(calls.length, 0, "bad requests never reach OpenRouter");
+});
+
+test("oversize body returns 413", async () => {
+  const r = await call(chat({ message: "hi", padding: "x".repeat(MAX_BODY_BYTES) }));
+  assert.equal(r.status, 413);
+});
+
+test("oversize body counted in bytes, not characters, returns 413", async () => {
+  // 2,100 Arabic letters take 4,200 bytes (2 bytes each), so the body is over 4 KB in about 2,130 characters.
+  const r = await call(chat({ message: "ب".repeat(400), padding: "ب".repeat(1700) }));
+  assert.equal(r.status, 413);
+});
+
+test("missing OPENROUTER_API_KEY returns 500", async () => {
+  const r = await call(chat({ message: "hi" }), { OPENROUTER_MODEL: "openrouter/free" });
+  assert.equal(r.status, 500);
+  assert.equal(r.body.error, "not_configured");
+});
+
+test("wrong or missing x-wt-client returns 403 when CLIENT_TOKEN is set", async () => {
+  stubUpstream(() => upstreamJSON({ choices: [{ message: { content: "ok" } }] }));
+  const e = env({ CLIENT_TOKEN: "app-token" });
+  assert.equal((await call(chat({ message: "hi" }), e)).status, 403);
+  assert.equal((await call(chat({ message: "hi" }, { headers: { "x-wt-client": "wrong" } }), e)).status, 403);
+  assert.equal((await call(chat({ message: "hi" }, { headers: { "x-wt-client": "app-token" } }), e)).status, 200);
+});
+
+test("upstream 429 returns 429 busy", async () => {
+  stubUpstream(() => upstreamJSON({ error: { message: "rate limited" } }, 429));
+  const r = await call(chat({ message: "hi" }));
+  assert.equal(r.status, 429);
+  assert.deepEqual(r.body, { error: "busy" });
+});
+
+test("upstream error returns 502 without passing on the upstream body", async () => {
+  stubUpstream(() => upstreamJSON({ error: { message: `bad key ${KEY}` } }, 401));
+  const r = await call(chat({ message: "hi" }));
+  assert.equal(r.status, 502);
+  assert.deepEqual(r.body, { error: "upstream_error", status: 401 });
+});
+
+test("unreachable upstream returns 502", async () => {
+  globalThis.fetch = async () => { throw new TypeError("network down"); };
+  const r = await call(chat({ message: "hi" }));
+  assert.equal(r.status, 502);
+  assert.equal(r.body.error, "upstream_unreachable");
+});
+
+test("empty or malformed reply returns 502", async () => {
+  stubUpstream(() => upstreamJSON({ choices: [{ message: { content: "   " } }] }));
+  assert.equal((await call(chat({ message: "hi" }))).body.error, "empty_reply");
+  stubUpstream(() => upstreamJSON({ choices: [] }));
+  assert.equal((await call(chat({ message: "hi" }))).status, 502);
+  stubUpstream(() => new Response("<html>oops</html>", { status: 200 }));
+  assert.equal((await call(chat({ message: "hi" }))).body.error, "upstream_bad_json");
+});
+
+test("happy path returns the trimmed reply and sends the system prompt, context and model", async () => {
+  const calls = stubUpstream(() => upstreamJSON({ choices: [{ message: { content: "  Drink water regularly.  \n" } }] }));
+  const r = await call(chat({ message: "  How much water?  ", context: "Hydration habit" }));
+  assert.equal(r.status, 200);
+  assert.deepEqual(r.body, { reply: "Drink water regularly." });
+
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].url, "https://openrouter.ai/api/v1/chat/completions");
+  assert.equal(calls[0].init.headers.authorization, `Bearer ${KEY}`);
+  const sent = JSON.parse(calls[0].init.body);
+  assert.equal(sent.model, "openrouter/free");
+  assert.equal(sent.messages[0].content, SYSTEM_PROMPT);
+  assert.match(sent.messages[1].content, /Hydration habit/);
+  assert.deepEqual(sent.messages.at(-1), { role: "user", content: "How much water?" });
+});
+
+test("reply is capped at 1200 characters", async () => {
+  stubUpstream(() => upstreamJSON({ choices: [{ message: { content: "a".repeat(5000) } }] }));
+  const r = await call(chat({ message: "hi" }));
+  assert.equal(r.body.reply.length, 1200);
+});

@@ -1,0 +1,13 @@
+name = "welltogether-ai"
+main = "src/index.js"
+compatibility_date = "2025-01-01"
+
+[vars]
+# "openrouter/free" lets OpenRouter pick any free model that is available right now.
+# To pin one, copy an exact id ending in ":free" from https://openrouter.ai/models?q=free
+OPENROUTER_MODEL = "openrouter/free"
+
+# Secrets are NOT stored here. Set them with `npx wrangler secret put <NAME>`:
+#   OPENROUTER_API_KEY   (required)
+#   CLIENT_TOKEN         (optional, see src/index.js)
+# For `wrangler dev`, put them in .dev.vars (git-ignored), never in this file.
