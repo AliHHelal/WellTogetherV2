@@ -1,6 +1,9 @@
 name = "welltogether-ai"
 main = "src/index.js"
 compatibility_date = "2025-01-01"
+# One public address (https://welltogether-ai.welltogether-group04.workers.dev), no per-upload preview URLs.
+workers_dev = true
+preview_urls = false
 
 [vars]
 # "openrouter/free" lets OpenRouter pick any free model that is available right now.
