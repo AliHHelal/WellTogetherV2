@@ -70,6 +70,13 @@ struct RemoteAssistantService: AssistantService {
         return URLSession(configuration: config)
     }()
 
+    /// Counts against the same daily limit as the chat. `prompt` is written by the app, never typed by the member.
+    func generate(_ prompt: String) async -> String? {
+        guard AssistantUsage.consumeOne() else { return nil }
+        if case .text(let reply) = await ask(prompt, contextTitle: nil) { return reply }
+        return nil
+    }
+
     func reply(to message: String, context: Recommendation?) async -> String {
         if let safety = AssistantSafetyGuard.safetyReply(for: message) {
             return safety
@@ -78,29 +85,37 @@ struct RemoteAssistantService: AssistantService {
             let tip = await fallback.reply(to: message, context: context)
             return "\(Self.limitNote) \(tip)"
         }
+        switch await ask(message, contextTitle: context?.title) {
+        case .text(let reply):
+            return reply
+        case .busy:
+            let tip = await fallback.reply(to: message, context: context)
+            return "\(Self.busyNote) \(tip)"
+        case .failed:
+            return await fallback.reply(to: message, context: context)
+        }
+    }
 
+    private enum Answer { case text(String), busy, failed }
+
+    private func ask(_ message: String, contextTitle: String?) async -> Answer {
         var request = URLRequest(url: endpoint.appendingPathComponent("chat"), timeoutInterval: 30)
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         if let clientToken { request.setValue(clientToken, forHTTPHeaderField: "x-wt-client") }
         request.httpBody = try? JSONEncoder().encode(ChatRequest(message: String(message.prefix(500)),
-                                                                 context: context.map { String($0.title.prefix(120)) }))
+                                                                 context: contextTitle.map { String($0.prefix(120)) }))
 
         do {
             let (data, response) = try await Self.session.data(for: request)
             let status = (response as? HTTPURLResponse)?.statusCode ?? 0
-            if status == 429 {
-                let tip = await fallback.reply(to: message, context: context)
-                return "\(Self.busyNote) \(tip)"
-            }
+            if status == 429 { return .busy }
             guard status == 200,
                   let decoded = try? JSONDecoder().decode(ChatResponse.self, from: data),
-                  !decoded.reply.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-                return await fallback.reply(to: message, context: context)
-            }
-            return decoded.reply
+                  !decoded.reply.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return .failed }
+            return .text(decoded.reply)
         } catch {
-            return await fallback.reply(to: message, context: context)
+            return .failed
         }
     }
 }

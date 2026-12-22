@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Feature 1 · Sayed Hadi — the screens in this feature.
+/// Feature 1 · Ali Hussain — the screens in this feature.
 /// Add a case here when you add a screen, then show it in `destination`.
 enum AuthRoute: FeatureRoute {
     case welcome

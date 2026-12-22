@@ -3,7 +3,7 @@ import Observation
 
 // ┌──────────────────────────────────────────────────────────────────────────┐
 // │ RecommendationStore — saved preferences, generated suggestions, chat.    │
-// │ OWNERS: Ali Hussain & Amjad Hussain (Feature 9)                          │
+// │ OWNER: Ali Hussain (Feature 9)                                           │
 // │                                                                          │
 // │ • Suggestions come from `RecommendationEngine` (rule based).             │
 // │ • The chat goes through `AssistantService`: RemoteAssistantService when  │
@@ -20,14 +20,26 @@ final class RecommendationStore {
     /// Which suggestion the current conversation is about (nil = general).
     private(set) var contextID: String?
 
+    /// Suggestions the member hid. Cleared when the preferences change.
+    private(set) var hiddenIDs: Set<String>
+    private(set) var ratings: [String: SuggestionRating]
+    /// Off until the member turns it on: only then are weekly totals sent to the AI service.
+    private(set) var sharesTotals: Bool
+
     @ObservationIgnored private var assistant: any AssistantService = {
         guard let url = AppConfig.aiProxyURL else { return MockAssistantService() }
         return RemoteAssistantService(endpoint: url, clientToken: AppConfig.aiClientToken)
     }()
 
     private static let key = "recommendations.preferences"
+    private static let hiddenKey = "recommendations.hidden"
+    private static let ratingsKey = "recommendations.ratings"
+    private static let sharesKey = "recommendations.sharesTotals"
 
     init(profile: UserProfile) {
+        hiddenIDs = Persistence.load(Set<String>.self, key: Self.hiddenKey) ?? []
+        ratings = Persistence.load([String: SuggestionRating].self, key: Self.ratingsKey) ?? [:]
+        sharesTotals = Persistence.load(Bool.self, key: Self.sharesKey) ?? false
         if let saved = Persistence.load(RecommendationPreferences.self, key: Self.key) {
             preferences = saved
         } else {
@@ -51,6 +63,7 @@ final class RecommendationStore {
     // MARK: Preferences
 
     func save(_ updated: RecommendationPreferences) {
+        if updated != preferences { showHidden() }
         preferences = updated
         Persistence.save(updated, key: Self.key)
     }
@@ -64,7 +77,52 @@ final class RecommendationStore {
         recommendations(exercises: exercises).first { $0.id == id }
     }
 
-    // MARK: Assistant chat
+    /// What the dashboard shows: no hidden ones, helpful ones first, not-helpful ones last.
+    func visibleRecommendations(exercises: [Exercise]) -> [Recommendation] {
+        let shown = recommendations(exercises: exercises).filter { !hiddenIDs.contains($0.id) }
+        return shown.filter { ratings[$0.id] == .helpful }
+            + shown.filter { ratings[$0.id] == nil }
+            + shown.filter { ratings[$0.id] == .notHelpful }
+    }
+
+    // MARK: Hide / rate
+
+    func hide(_ id: String) {
+        hiddenIDs.insert(id)
+        Persistence.save(hiddenIDs, key: Self.hiddenKey)
+    }
+
+    func showHidden() {
+        hiddenIDs = []
+        Persistence.save(hiddenIDs, key: Self.hiddenKey)
+    }
+
+    /// Choosing the same rating again clears it.
+    func rate(_ id: String, _ rating: SuggestionRating) {
+        ratings[id] = ratings[id] == rating ? nil : rating
+        Persistence.save(ratings, key: Self.ratingsKey)
+    }
+
+    // MARK: Weekly review
+
+    func setSharesTotals(_ isOn: Bool) {
+        sharesTotals = isOn
+        Persistence.save(isOn, key: Self.sharesKey)
+    }
+
+    /// nil without the member's permission, or when the live assistant can't answer.
+    @MainActor
+    func generate(_ prompt: String) async -> String? {
+        guard sharesTotals else { return nil }
+        return await assistant.generate(prompt)
+    }
+
+    // MARK: Assistant chat (kept in memory only: closing the app or logging out deletes it)
+
+    func clearConversation() {
+        messages = []
+        contextID = nil
+    }
 
     /// Opens (or continues) a conversation. A new context starts a fresh thread.
     func beginConversation(context: Recommendation?) {
@@ -91,6 +149,7 @@ final class RecommendationStore {
         isAssistantTyping = true
         let answer = await assistant.reply(to: trimmed, context: context)
         isAssistantTyping = false
+        guard !messages.isEmpty else { return }   // cleared (or logged out) while waiting
         messages.append(ChatMessage(sender: .assistant, text: answer))
     }
 

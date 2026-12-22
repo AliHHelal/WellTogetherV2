@@ -1,6 +1,6 @@
 import SwiftUI
 
-// Personalization Questionnaire — Feature 9 · OWNERS: Ali Hussain & Amjad Hussain
+// Personalization Questionnaire — Feature 9 · OWNER: Ali Hussain
 // Design: Figma "Personalization Questionnaire" (19:2923) · design document page 59.
 //
 // Editable preferences that drive suggestions. Sensitive medical information is deliberately not requested.

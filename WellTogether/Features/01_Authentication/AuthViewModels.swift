@@ -2,7 +2,7 @@ import Foundation
 import Observation
 
 // ┌──────────────────────────────────────────────────────────────────────────┐
-// │ View models for Authentication & Onboarding.  OWNER: Sayed Hadi (F1)    │
+// │ View models for Authentication & Onboarding.  OWNER: Ali Hussain (F1)   │
 // │ Views only lay out; validation and "what happens on submit" live here.   │
 // └──────────────────────────────────────────────────────────────────────────┘
 
@@ -35,19 +35,6 @@ final class LoginViewModel {
     var passwordError: String? {
         guard showFieldErrors else { return nil }
         return password.isEmpty ? "Enter your password." : nil
-    }
-
-    /// Routing preview: the role of the PUBLIC demo account typed in (or picked with a chip).
-    /// Any other address previews as Member — it never reveals whether an address is registered.
-    var previewRole: UserRole {
-        DemoAccount.find(email: email)?.role ?? .member
-    }
-
-    func pickDemoRole(_ role: UserRole) {
-        if let account = DemoAccount.account(for: role) {
-            email = account.email
-        }
-        credentialsError = nil
     }
 
     func fieldsChanged() {
@@ -124,8 +111,7 @@ final class SignUpViewModel {
 
     var passwordError: String? {
         guard showErrors else { return nil }
-        return password.count >= AuthValidation.minPasswordLength
-            ? nil : "Use at least \(AuthValidation.minPasswordLength) characters."
+        return AuthValidation.passwordProblem(password, email: email)
     }
 
     var passwordsMatch: Bool { password == confirmPassword }

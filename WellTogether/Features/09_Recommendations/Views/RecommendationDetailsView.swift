@@ -1,6 +1,6 @@
 import SwiftUI
 
-// Recommendation Details — Feature 9 · OWNERS: Ali Hussain & Amjad Hussain
+// Recommendation Details — Feature 9 · OWNER: Ali Hussain
 // Design: Figma "Recommendation Details" (19:3008) · design document page 60.
 //
 // Explains a suggestion and lets the member choose whether to use it.
@@ -69,6 +69,27 @@ struct RecommendationDetailsView: View {
                         }
                         Text("General guidance only — never a diagnosis or treatment plan.")
                             .font(.footnote).foregroundStyle(WTColor.textMuted).padding(.top, 4)
+                    }
+                }
+
+                WTCard {
+                    VStack(alignment: .leading, spacing: 10) {
+                        SectionLabel("Was this helpful?")
+                        HStack(spacing: 8) {
+                            SelectableChip(title: "Helpful", systemImage: "hand.thumbsup",
+                                           isSelected: recommendations.ratings[suggestion.id] == .helpful) {
+                                recommendations.rate(suggestion.id, .helpful)
+                            }
+                            SelectableChip(title: "Not helpful", systemImage: "hand.thumbsdown",
+                                           isSelected: recommendations.ratings[suggestion.id] == .notHelpful) {
+                                recommendations.rate(suggestion.id, .notHelpful)
+                            }
+                        }
+                        Text("Helpful suggestions move to the top of your list.").wtSecondaryText()
+                        LinkButton(title: "Hide This Suggestion", systemImage: "eye.slash") {
+                            router.pop()
+                            recommendations.hide(suggestion.id)
+                        }
                     }
                 }
 

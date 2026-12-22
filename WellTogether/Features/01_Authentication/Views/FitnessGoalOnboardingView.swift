@@ -1,7 +1,7 @@
 import SwiftUI
 
 // Fitness Goal Onboarding — Feature 1
-// OWNER: Sayed Hadi
+// OWNER: Ali Hussain
 // Design: Figma "Fitness Goal Onboarding" (step 1 of 2).
 // ----------------------------------------------------------------------------
 //

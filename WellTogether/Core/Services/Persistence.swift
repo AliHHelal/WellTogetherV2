@@ -19,10 +19,11 @@ enum Persistence {
         UserDefaults.standard.removeObject(forKey: prefix + key)
     }
 
-    /// Wipes everything this app saved. Used by the Developer menu ("Reset local data").
-    static func resetAll() {
+    /// Wipes everything this app saved, except `keys`. Used by Delete Account and the Developer menu ("Reset local data").
+    static func resetAll(keeping keys: Set<String> = []) {
+        let kept = Set(keys.map { prefix + $0 })
         let defaults = UserDefaults.standard
-        for key in defaults.dictionaryRepresentation().keys where key.hasPrefix(prefix) {
+        for key in defaults.dictionaryRepresentation().keys where key.hasPrefix(prefix) && !kept.contains(key) {
             defaults.removeObject(forKey: key)
         }
     }

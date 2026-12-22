@@ -2,7 +2,7 @@ import Foundation
 
 // ┌──────────────────────────────────────────────────────────────────────────┐
 // │ Recommendations & AI Wellness Assistant — models.                        │
-// │ OWNERS: Ali Hussain & Amjad Hussain (Feature 9 — the advanced feature)   │
+// │ OWNER: Ali Hussain (Feature 9 — the advanced feature)                    │
 // │                                                                          │
 // │ SAFETY RULES from the design document — keep them true:                  │
 // │  • Suggestions are non-medical and always say WHY they were made.        │
@@ -69,4 +69,11 @@ struct ChatMessage: Identifiable, Hashable {
 /// `RemoteAssistantService` calls the AI proxy Worker; `MockAssistantService` is the offline fallback.
 protocol AssistantService {
     func reply(to message: String, context: Recommendation?) async -> String
+    /// Text for the weekly review. nil when there is no live answer; the app then uses its own rules and says so.
+    func generate(_ prompt: String) async -> String?
+}
+
+/// What the member thinks of a suggestion.
+enum SuggestionRating: String, Codable, Hashable {
+    case helpful, notHelpful
 }

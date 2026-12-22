@@ -1,7 +1,7 @@
 import SwiftUI
 
 // Welcome — Feature 1
-// OWNER: Sayed Hadi
+// OWNER: Ali Hussain
 // Design: Figma "Welcome_Sayed_202401416".
 // ----------------------------------------------------------------------------
 //

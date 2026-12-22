@@ -38,6 +38,7 @@ struct RootView: View {
         .onChange(of: session.phase) { _, newPhase in
             router.reset()
             if newPhase == .signedOut {
+                env.recommendations.clearConversation()   // the next person must not see this chat
                 // Logging out lands on Login (design doc: Settings → Log Out → Login).
                 router.authPath = [.auth(.login)]
             }

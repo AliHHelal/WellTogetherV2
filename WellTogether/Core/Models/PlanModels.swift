@@ -14,7 +14,7 @@ enum PlanSource: String, Codable, Hashable {
         case .member: return "Created by you"
         case .coach: return "From your coach"
         case .advisor: return "From your advisor"
-        case .assistant: return "Suggested by the AI assistant"
+        case .assistant: return "Suggested by the assistant"
         }
     }
 }

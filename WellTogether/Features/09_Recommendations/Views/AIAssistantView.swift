@@ -1,6 +1,6 @@
 import SwiftUI
 
-// AI Wellness Assistant — Feature 9 · OWNERS: Ali Hussain & Amjad Hussain
+// AI Wellness Assistant — Feature 9 · OWNER: Ali Hussain
 // Design: Figma "AI Wellness Assistant" (19:3089) · design document page 61.
 //
 // A chat-style screen with general, non-medical guidance. It is wired to `AssistantService`
@@ -33,6 +33,10 @@ struct AIAssistantView: View {
                         InlineMessage(
                             text: "General information only, not medical advice. For health concerns, speak to a qualified professional or emergency services.",
                             kind: .info)
+
+                        Text("Chats aren't saved: they are deleted when you close the app or log out. Messages go to a free AI service that may keep them, so don't type personal details.")
+                            .font(.footnote).foregroundStyle(WTColor.textSecondary)
+                            .fixedSize(horizontal: false, vertical: true)
 
                         ForEach(recommendations.messages) { message in
                             ChatBubble(message: message).id(message.id)
@@ -114,7 +118,14 @@ struct AIAssistantView: View {
                     .accessibilityLabel("Send message")
                 }
 
-                LinkButton(title: "Back to Recommendations") { router.pop() }
+                HStack(spacing: 0) {
+                    LinkButton(title: "Clear Chat") {
+                        recommendations.clearConversation()
+                        recommendations.beginConversation(context: context)
+                    }
+                    .disabled(recommendations.isAssistantTyping)
+                    LinkButton(title: "Back to Recommendations") { router.pop() }
+                }
             }
             .frame(maxWidth: 720)
             .padding(.horizontal, WTSpace.l)

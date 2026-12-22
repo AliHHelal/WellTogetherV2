@@ -52,6 +52,9 @@ struct ProgressAnalyticsView: View {
                     if let id = wellness.sleepGoal?.id { router.push(.wellness(.goalProgress(goalID: id))) }
                 }
 
+                NavRow(systemImage: "chart.bar.xaxis", tint: WTColor.blue, title: "Weekly Trends",
+                       subtitle: "See how the last weeks compare") { router.push(.shared(.trends)) }
+
                 Text("Only your saved workout summary can be shared. Meals and check-ins are never shared automatically.")
                     .font(.footnote).foregroundStyle(WTColor.textMuted)
             }
