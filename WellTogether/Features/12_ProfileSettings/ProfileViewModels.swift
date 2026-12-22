@@ -199,6 +199,12 @@ extension AppNotification {
             return targetID.map { Route.community(.groupDetails(groupID: $0)) } ?? Route.community(.discovery)
         case .badgeEarned:
             return targetID.map { Route.achievements(.badgeDetails(badgeID: $0)) } ?? Route.achievements(.dashboard)
+        case .postActivity:
+            return targetID.map { Route.social(.postDetails(postID: $0)) }
+        case .planUpdate:
+            return targetID == nil ? Route.nutrition(.dashboard) : Route.workout(.dashboard)
+        case .accountNotice:
+            return nil   // the message says everything; there is no screen to open
         }
     }
 }
@@ -211,6 +217,9 @@ extension NotificationKind {
         case .challengeUpdate: return WTColor.orange
         case .groupActivity: return WTColor.blue
         case .badgeEarned: return WTColor.lime
+        case .postActivity: return WTColor.blue
+        case .planUpdate: return WTColor.violet
+        case .accountNotice: return WTColor.warning
         }
     }
 }

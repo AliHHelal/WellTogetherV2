@@ -34,6 +34,8 @@ struct Report: Identifiable, Codable, Hashable {
     var postID: String? = nil
     /// Extra words from the reporter. Never shown together with the reporter's identity.
     var details: String = ""
+    /// Who sent the report, only so they can be told the outcome. NEVER show it on an admin screen.
+    var reporterID: String? = nil
     /// What the admin decided, once resolved ("Removed post", "Dismissed report", "Suspended account").
     var resolution: String? = nil
 }
@@ -163,6 +165,12 @@ final class ModerationStore {
             removedPostIDs = []
             persist()
         }
+        // The member on this device is an account too, so an admin can find, suspend and reinstate it.
+        if !accounts.contains(where: { $0.id == SocialStore.meID }) {
+            accounts.append(ManagedAccount(id: SocialStore.meID, name: "Alex", email: "member@welltogether.app",
+                                           role: .member, joinedDate: Date().daysAgo(30)))
+            persist()
+        }
     }
 
     // MARK: Lookups
@@ -193,6 +201,12 @@ final class ModerationStore {
     }
 
     func isRemoved(_ postID: String) -> Bool { removedPostIDs.contains(postID) }
+
+    /// When the account's suspension ends, or nil if it is not suspended. RootView checks this for the signed-in member.
+    func activeSuspension(for userID: String) -> Date? {
+        guard let account = account(id: userID), account.isSuspended else { return nil }
+        return account.suspendedUntil
+    }
 
     func auditEntries(for userID: String) -> [AuditEntry] { audit.filter { $0.targetUserID == userID } }
 
@@ -231,11 +245,11 @@ final class ModerationStore {
     /// Convenience for report buttons: builds the report with an automatic priority.
     @discardableResult
     func submit(contentType: String, reason: String, details: String = "", postID: String? = nil,
-                reportedUserID: String, excerpt: String) -> Bool {
+                reportedUserID: String, excerpt: String, reporterID: String? = SocialStore.meID) -> Bool {
         submit(report: Report(id: "", contentType: contentType, reason: reason,
                               priority: Self.priority(forReason: reason), status: .open,
                               reportedUserID: reportedUserID, excerpt: excerpt, date: Date(),
-                              postID: postID, details: details))
+                              postID: postID, details: details, reporterID: reporterID))
     }
 
     // MARK: Decisions (every one needs a reason and writes an audit entry)
@@ -285,6 +299,18 @@ final class ModerationStore {
         applySuspension(to: userID, duration: duration)
         appendAudit(reportID: nil, action: ModerationAction.suspendAccount.auditLabel(contentType: ""),
                     reason: reason, adminName: adminName, targetUserID: userID, detail: duration.title)
+        persist()
+        return true
+    }
+
+    /// Ends a suspension early. Needs a reason and is audited like every other decision.
+    @discardableResult
+    func liftSuspension(userID: String, reason: String, adminName: String = ModerationStore.adminName) -> Bool {
+        guard Self.isReasonValid(reason),
+              let index = accounts.firstIndex(where: { $0.id == userID }), accounts[index].isSuspended else { return false }
+        accounts[index].suspendedUntil = nil
+        appendAudit(reportID: nil, action: "Lifted suspension", reason: reason, adminName: adminName,
+                    targetUserID: userID, detail: "")
         persist()
         return true
     }

@@ -104,6 +104,12 @@ enum NotificationKind: String, Codable, CaseIterable, Hashable {
     case challengeUpdate
     case groupActivity
     case badgeEarned
+    /// Someone liked or commented on the member's post. targetID = post id.
+    case postActivity
+    /// A coach plan or advisor targets were added. targetID = routine id, or nil for nutrition targets.
+    case planUpdate
+    /// The outcome of a report the member sent, a warning, or a lifted suspension.
+    case accountNotice
 
     var symbol: String {
         switch self {
@@ -112,6 +118,9 @@ enum NotificationKind: String, Codable, CaseIterable, Hashable {
         case .challengeUpdate: return "trophy.fill"
         case .groupActivity: return "person.3.fill"
         case .badgeEarned: return "medal.fill"
+        case .postActivity: return "heart.fill"
+        case .planUpdate: return "calendar.badge.plus"
+        case .accountNotice: return "shield.fill"
         }
     }
 }

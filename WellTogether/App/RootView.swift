@@ -3,7 +3,7 @@ import SwiftUI
 /// Chooses what the user sees: the auth flow, or the dashboard for their assigned role.
 ///
 ///   signed out      → Welcome → Login / Sign Up → Onboarding
-///   member          → five-tab shell, starting on Home
+///   member          → five-tab shell, starting on Home (or Account Suspended while a suspension runs)
 ///   fitness coach   → Fitness Coach Dashboard
 ///   advisor         → Advisor Dashboard
 ///   admin           → Admin Dashboard (no bottom tabs)
@@ -11,6 +11,7 @@ struct RootView: View {
     @Environment(SessionStore.self) private var session
     @Environment(Router.self) private var router
     @Environment(AppEnvironment.self) private var env
+    @Environment(ModerationStore.self) private var moderation
 
     var body: some View {
         Group {
@@ -20,7 +21,11 @@ struct RootView: View {
             case .ready(let role):
                 switch role {
                 case .member:
-                    MemberTabView()
+                    if let until = moderation.activeSuspension(for: SocialStore.meID) {
+                        SuspendedAccountView(until: until)
+                    } else {
+                        MemberTabView()
+                    }
                 case .fitnessCoach:
                     StaffRootView(root: FitnessCoachDashboardView())
                 case .advisor:

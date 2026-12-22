@@ -26,15 +26,15 @@ extension FeatureRoute {
 /// Every screen you can PUSH onto a navigation stack.
 /// (The five tab roots are shown by `MemberTabView`; they have routes too so `popTo` works.)
 enum Route: Hashable {
-    case auth(AuthRoute)                       // Feature 1   · Sayed
+    case auth(AuthRoute)                       // Feature 1   · Ali
     case workout(WorkoutRoute)                 // Feature 2   · Amjad
-    case wellness(WellnessRoute)               // Feature 3   · Ali
+    case wellness(WellnessRoute)               // Feature 3   · Amjad
     case nutrition(NutritionRoute)             // Feature 4   · Amjad
     case challenges(ChallengeRoute)            // Feature 5   · Hussain
-    case community(CommunityRoute)             // Feature 6   · Hussain
+    case community(CommunityRoute)             // Feature 6   · Sayed
     case social(SocialRoute)                   // Feature 7   · Sayed
-    case achievements(AchievementRoute)        // Feature 8   · Ali
-    case recommendations(RecommendationRoute)  // Feature 9   · Ali & Amjad
+    case achievements(AchievementRoute)        // Feature 8   · Hussain
+    case recommendations(RecommendationRoute)  // Feature 9   · Ali
     case feedback(FeedbackRoute)               // Feature 10  · Sayed
     case admin(AdminRoute)                     // Feature 11  · Hussain
     case shared(SharedRoute)                   // Feature 12  · Ali

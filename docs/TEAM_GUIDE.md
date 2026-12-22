@@ -4,24 +4,42 @@ How to build your screens without stepping on each other. Read this once, then o
 
 ## Who owns what
 
-| # | Feature | Owner | Folder |
-|---|---------|-------|--------|
-| 1 | Authentication & Onboarding | Sayed | `Features/01_Authentication` |
-| 2 | Workout Tracking | Amjad | `Features/02_WorkoutTracking` |
-| 3 | Wellness Goals | **Ali — done** | `Features/03_WellnessGoals` |
-| 4 | Nutrition Logging | Amjad | `Features/04_NutritionLogging` |
-| 5 | Friend Challenges | Hussain | `Features/05_FriendChallenges` |
-| 6 | Community Groups | Hussain | `Features/06_CommunityGroups` |
-| 7 | Progress Sharing & Friends | Sayed | `Features/07_ProgressSharing` |
-| 8 | Achievement Badges | **Ali — done** | `Features/08_AchievementBadges` |
-| 9 | Recommendations & AI Assistant | **Ali — done** (Amjad co-owns) | `Features/09_Recommendations` |
-| 10 | Coach & Advisor Feedback | Sayed | `Features/10_CoachAdvisorFeedback` |
-| 11 | Admin Moderation | Hussain | `Features/11_AdminModeration` |
-| 12 | Profile, Notifications, Settings, Home | **Ali — done** | `Features/12_ProfileSettings` |
+Since Sprint 4 there are **8 features, two per member**. Folder names did not change, so nothing had to move.
+
+| Feature | Owner | Folders |
+|---------|-------|---------|
+| Account, Profile & Analytics | Ali | `Features/01_Authentication`, `Features/12_ProfileSettings` |
+| Recommendations & AI Assistant | Ali | `Features/09_Recommendations` |
+| Workout Tracking | Amjad | `Features/02_WorkoutTracking` |
+| Nutrition & Wellness Goals | Amjad | `Features/03_WellnessGoals`, `Features/04_NutritionLogging` |
+| Community & Social Feed | Sayed | `Features/06_CommunityGroups`, `Features/07_ProgressSharing` |
+| Coach & Advisor Feedback | Sayed | `Features/10_CoachAdvisorFeedback` |
+| Challenges & Badges | Hussain | `Features/05_FriendChallenges`, `Features/08_AchievementBadges` |
+| Admin Moderation | Hussain | `Features/11_AdminModeration` |
+
+### Shared code (agree before changing it)
+
+These live in `Core/` because more than one feature uses them. Read them with `@Environment(X.self)`.
+
+| What | Use it for |
+|------|------------|
+| `PlanStore` | Reusable routines and planned workouts. Amjad builds the screens, a coach (Sayed) or the AI (Ali) can add a routine |
+| `ActivityStore` | Steps and active minutes, typed in by the member. Amjad builds the form; challenges, badges and analytics read it |
+| `BlockStore` | Blocked people. Sayed builds the buttons; hide a blocked person in **every** list of people |
+| `env.weeklySummary` | Totals for the last 7 days. Only `promptText` may go to the AI, and only if the member turned that on |
+| `nutrition.setTargets(_:by:)` | Daily calorie and macro targets, from the member or their advisor |
+| `moderation.activeSuspension(for:)`, `liftSuspension(…)` | `RootView` shows Account Suspended while a suspension runs |
+| `Report.reporterID` | Only to tell the reporter the outcome. **Never show it to anyone** |
+
+New notification kinds: `.postActivity` (target = post id), `.planUpdate` (target = routine id, or none for nutrition
+targets), `.accountNotice` (no target). A notification with the same kind, target **and title** is only added once, so put
+the person's name in the title ("Sara commented on your post").
+
+**Deleting** anything asks first with `WTConfirmDialog`. Every list needs an **empty state**, and every failed save a message.
 
 Every screen of yours already exists as a file in `Features/<yours>/Views/` with the design-document spec in its header
 comment and a `ScreenPlaceholder` body. **Replace the placeholder; keep the struct name and its initialiser** so routing keeps working.
-The finished screens of Ali's features are the best examples to copy from.
+The finished screens in the other folders are the best examples to copy from.
 
 ## The five-minute tour
 

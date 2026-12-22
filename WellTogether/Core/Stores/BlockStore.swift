@@ -1,0 +1,39 @@
+import Foundation
+import Observation
+
+// ┌──────────────────────────────────────────────────────────────────────────┐
+// │ BlockStore — people the member has blocked.                              │
+// │ SHARED (Sprint 4). Sayed builds the Block / Unblock buttons.             │
+// │ Hide a blocked person wherever people are listed: feeds, comments,       │
+// │ friend search and requests, group members, challenge invites.            │
+// │ The blocked person is never told.                                        │
+// └──────────────────────────────────────────────────────────────────────────┘
+
+@Observable
+final class BlockStore {
+    private(set) var blockedIDs: Set<String>
+
+    private static let key = "social.blocked"
+
+    init() {
+        blockedIDs = Persistence.load(Set<String>.self, key: Self.key) ?? []
+    }
+
+    func isBlocked(_ memberID: String) -> Bool { blockedIDs.contains(memberID) }
+
+    /// Also remove the friendship: `social.removeFriend(memberID)`.
+    func block(_ memberID: String) {
+        guard memberID != SocialStore.meID else { return }
+        blockedIDs.insert(memberID)
+        persist()
+    }
+
+    func unblock(_ memberID: String) {
+        blockedIDs.remove(memberID)
+        persist()
+    }
+
+    private func persist() {
+        Persistence.save(blockedIDs, key: Self.key)
+    }
+}

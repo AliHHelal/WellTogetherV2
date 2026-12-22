@@ -45,6 +45,7 @@ struct SettingsView: View {
                 toggleCard("Challenge updates", "Invites and results", $vm.draft.notifyChallenges)
                 toggleCard("Coach & advisor feedback", "New training or wellness feedback", $vm.draft.notifyFeedback)
                 toggleCard("Group activity", "Posts and replies in your groups", $vm.draft.notifyGroups)
+                toggleCard("Likes and comments", "Activity on your posts", $vm.draft.notifyPosts)
                 toggleCard("Badges earned", "When you unlock an achievement", $vm.draft.notifyBadges)
 
                 SectionLabel("Units").padding(.top, WTSpace.xs)
