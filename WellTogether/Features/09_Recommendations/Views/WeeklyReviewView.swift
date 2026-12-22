@@ -111,7 +111,7 @@ struct WeeklyReviewView: View {
         return item.loadKg > 0 ? "\(base) · \(settings.weightText(item.loadKg))" : base
     }
 
-    private func resultCard<Content: View>(isAI: Bool, @ViewBuilder content: () -> Content) -> some View {
+    private func resultCard<Content: View>(isAI: Bool, @ViewBuilder content: @escaping () -> Content) -> some View {
         WTCard(tint: isAI ? WTColor.violet.opacity(0.08) : nil) {
             VStack(alignment: .leading, spacing: 10) {
                 StatusPill(text: isAI ? "Made with AI" : "Made on this device", tint: isAI ? WTColor.violet : WTColor.textSecondary)
