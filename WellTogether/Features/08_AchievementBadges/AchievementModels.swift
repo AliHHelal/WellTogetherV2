@@ -21,6 +21,9 @@ enum BadgeMetric: String, Codable, Hashable {
     case friendsCount
     case mealDaysLogged
     case goalsCreated
+    case bestDaySteps
+    case challengesFinished
+    case challengesWon
 }
 
 struct BadgeInputs {

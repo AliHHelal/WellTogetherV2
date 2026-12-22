@@ -17,32 +17,44 @@ final class AppEnvironment {
     let session: SessionStore
     let router: Router
 
-    // Feature 12 — Ali
+    // Shared between features (Core/Stores)
+    let plans: PlanStore
+    let activity: ActivityStore
+    let blocks: BlockStore
+
+    // Sprint 4 has 8 features, two per member. Folder numbers stay the same.
+
+    // Account, Profile & Analytics (1 + 12) — Ali. `session` above belongs to it too.
     let profile: ProfileStore
     let settings: SettingsStore
     let notifications: NotificationStore
-    // Feature 3 — Ali
-    let wellness: WellnessStore
-    // Feature 8 — Ali
-    let achievements: AchievementStore
-    // Feature 9 — Ali & Amjad
+    // Recommendations & AI (9) — Ali
     let recommendations: RecommendationStore
 
-    // Feature 2 & 4 — Amjad
+    // Workout Tracking (2) — Amjad
     let workouts: WorkoutStore
+    // Nutrition & Wellness Goals (3 + 4) — Amjad
     let nutrition: NutritionStore
-    // Feature 7 & 10 — Sayed
+    let wellness: WellnessStore
+    // Community & Social Feed (6 + 7) — Sayed
     let social: SocialStore
-    let feedback: FeedbackStore
-    // Feature 5, 6 & 11 — Hussain
-    let challenges: ChallengeStore
     let community: CommunityStore
+    // Coach & Advisor Feedback (10) — Sayed
+    let feedback: FeedbackStore
+    // Challenges & Badges (5 + 8) — Hussain
+    let challenges: ChallengeStore
+    let achievements: AchievementStore
+    // Admin Moderation (11) — Hussain
     let moderation: ModerationStore
 
     init() {
         let session = SessionStore()
         self.session = session
         self.router = Router(session: session)
+
+        self.plans = PlanStore()
+        self.activity = ActivityStore()
+        self.blocks = BlockStore()
 
         let profile = ProfileStore()
         self.profile = profile
@@ -80,6 +92,9 @@ final class AppEnvironment {
             .friendsCount: social.friendIDs.count,
             .mealDaysLogged: nutrition.daysLogged,
             .goalsCreated: wellness.customGoalCount,
+            .bestDaySteps: activity.bestDaySteps,
+            .challengesFinished: challenges.finishedCount,
+            .challengesWon: challenges.wonCount,
         ])
     }
 
@@ -96,6 +111,28 @@ final class AppEnvironment {
             ))
         }
     }
+
+    // MARK: Weekly summary
+
+    /// Totals for the last 7 days (today included), for analytics and the AI assistant.
+    var weeklySummary: WeeklyLogSummary {
+        let today = Date().startOfDay
+        let days = (0..<7).map { today.daysAgo($0) }
+        let sessions = workouts.sessions(inLast: 7)
+        let checkIns = days.compactMap { wellness.checkIns[$0.dayKey] }
+        let activityDays = activity.history(days: 7)
+
+        return WeeklyLogSummary(
+            workouts: sessions.count,
+            weeklyWorkoutTarget: profile.profile.weeklyTarget,
+            workoutMinutes: sessions.reduce(0) { $0 + $1.durationMinutes },
+            averageCalories: WeeklyLogSummary.average(days.map { nutrition.totals(on: $0).calories }),
+            averageWaterML: WeeklyLogSummary.average(checkIns.map(\.waterML)),
+            averageSleepHours: WeeklyLogSummary.average(checkIns.map(\.sleepHours)),
+            averageSteps: WeeklyLogSummary.average(activityDays.map { Double($0.steps) }),
+            activeMinutes: activityDays.reduce(0) { $0 + $1.activeMinutes }
+        )
+    }
 }
 
 extension View {
@@ -105,6 +142,9 @@ extension View {
             .environment(env)
             .environment(env.session)
             .environment(env.router)
+            .environment(env.plans)
+            .environment(env.activity)
+            .environment(env.blocks)
             .environment(env.profile)
             .environment(env.settings)
             .environment(env.notifications)

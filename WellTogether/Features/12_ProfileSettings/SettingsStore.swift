@@ -63,6 +63,7 @@ struct AppSettings: Codable, Equatable {
     var notifyChallenges = true
     var notifyGroups = true
     var notifyBadges = true
+    var notifyPosts = true
     var volumeUnit: VolumeUnit = .ml
     var weightUnit: WeightUnit = .kg
 
@@ -79,6 +80,7 @@ struct AppSettings: Codable, Equatable {
         notifyChallenges = try c.decodeIfPresent(Bool.self, forKey: .notifyChallenges) ?? d.notifyChallenges
         notifyGroups = try c.decodeIfPresent(Bool.self, forKey: .notifyGroups) ?? d.notifyGroups
         notifyBadges = try c.decodeIfPresent(Bool.self, forKey: .notifyBadges) ?? d.notifyBadges
+        notifyPosts = try c.decodeIfPresent(Bool.self, forKey: .notifyPosts) ?? d.notifyPosts
         volumeUnit = try c.decodeIfPresent(VolumeUnit.self, forKey: .volumeUnit) ?? d.volumeUnit
         weightUnit = try c.decodeIfPresent(WeightUnit.self, forKey: .weightUnit) ?? d.weightUnit
     }
@@ -108,6 +110,9 @@ final class SettingsStore {
         case .challengeUpdate: return settings.notifyChallenges
         case .groupActivity: return settings.notifyGroups
         case .badgeEarned: return settings.notifyBadges
+        case .postActivity: return settings.notifyPosts
+        case .planUpdate: return settings.notifyFeedback
+        case .accountNotice: return true   // safety messages can't be turned off
         }
     }
 

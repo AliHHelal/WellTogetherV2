@@ -54,19 +54,36 @@ struct NutritionTargets: Codable, Hashable {
     var protein: Double = 120
     var carbs: Double = 220
     var fat: Double = 65
+
+    /// Sensible limits for a daily target. Outside them the form shows an error; this is not medical advice.
+    var isValid: Bool {
+        (1_000...6_000).contains(calories) && (0...400).contains(protein)
+            && (0...900).contains(carbs) && (0...300).contains(fat)
+    }
 }
 
 @Observable
 final class NutritionStore {
     private static let storageKey = "nutrition.entries"
+    private static let targetsKey = "nutrition.targets"
+
+    private struct SavedTargets: Codable {
+        var targets: NutritionTargets
+        var setBy: PlanSource
+    }
 
     let foods: [Food] = NutritionSeed.foods
     private(set) var entries: [NutritionEntry]
-    var targets = NutritionTargets()
+    private(set) var targets: NutritionTargets
+    /// Who set the targets. nil = the app's defaults, never changed.
+    private(set) var targetsSetBy: PlanSource?
 
     init() {
         let saved: [NutritionEntry] = Persistence.load([NutritionEntry].self, key: Self.storageKey) ?? []
         entries = saved.isEmpty ? NutritionSeed.entries(foods: NutritionSeed.foods) : saved
+        let savedTargets = Persistence.load(SavedTargets.self, key: Self.targetsKey)
+        targets = savedTargets?.targets ?? NutritionTargets()
+        targetsSetBy = savedTargets?.setBy
     }
 
     func food(id: String) -> Food? { foods.first { $0.id == id } }
@@ -114,6 +131,17 @@ final class NutritionStore {
 
     /// Distinct days with at least one food entry (used for the Food Logger badge).
     var daysLogged: Int { Set(entries.map { $0.date.dayKey }).count }
+
+    /// Saves daily targets set by the member (Nutrition) or their advisor (Feedback).
+    /// Returns false (and changes nothing) if a number is outside the limits.
+    @discardableResult
+    func setTargets(_ updated: NutritionTargets, by source: PlanSource) -> Bool {
+        guard updated.isValid else { return false }
+        targets = updated
+        targetsSetBy = source
+        Persistence.save(SavedTargets(targets: updated, setBy: source), key: Self.targetsKey)
+        return true
+    }
 
     func add(_ entry: NutritionEntry) {
         entries.append(entry)

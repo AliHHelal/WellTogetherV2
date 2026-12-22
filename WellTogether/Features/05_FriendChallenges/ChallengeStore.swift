@@ -174,6 +174,21 @@ final class ChallengeStore {
         return challenge.totals.values.filter { $0 >= challenge.targetPerParticipant }.count
     }
 
+    // MARK: Results (used by badges)
+
+    /// Completed challenges the member took part in.
+    var finishedCount: Int {
+        challenges.filter { $0.status == .completed && $0.totals[Self.meID] != nil }.count
+    }
+
+    /// Completed challenges the member won against at least one other person. A shared first place counts;
+    /// a total of 0 never does.
+    var wonCount: Int {
+        challenges.filter {
+            $0.status == .completed && $0.totals.count > 1 && myTotal(in: $0.id) > 0 && myRank(in: $0.id) == 1
+        }.count
+    }
+
     // MARK: Dates
 
     func totalDays(of challenge: Challenge) -> Int {
