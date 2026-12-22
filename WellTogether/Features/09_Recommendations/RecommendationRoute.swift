@@ -7,6 +7,7 @@ enum RecommendationRoute: FeatureRoute {
     case questionnaire
     case details(recommendationID: String)
     case assistant(contextID: String?)
+    case weeklyReview
 
     @ViewBuilder var destination: some View {
         switch self {
@@ -14,6 +15,7 @@ enum RecommendationRoute: FeatureRoute {
         case .questionnaire: PersonalizationQuestionnaireView()
         case .details(let recommendationID): RecommendationDetailsView(recommendationID: recommendationID)
         case .assistant(let contextID): AIAssistantView(contextID: contextID)
+        case .weeklyReview: WeeklyReviewView()
         }
     }
 
@@ -23,6 +25,7 @@ enum RecommendationRoute: FeatureRoute {
             .questionnaire,
             .details(recommendationID: "rec-workout-main"),
             .assistant(contextID: nil),
+            .weeklyReview,
         ]
     }
 }

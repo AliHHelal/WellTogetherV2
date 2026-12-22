@@ -1,7 +1,7 @@
 import SwiftUI
 
 // Forgot Password — Feature 1
-// OWNER: Sayed Hadi
+// OWNER: Ali Hussain
 // Design: Figma "Forgot Password" and "Forgot Password (sent)".
 // ----------------------------------------------------------------------------
 //
@@ -23,8 +23,8 @@ struct ForgotPasswordView: View {
     @Environment(Router.self) private var router
     @State private var vm = ForgotPasswordViewModel()
 
-    /// Settings → "Change password" also opens this screen for a signed-in member.
-    private var backTitle: String { session.isSignedIn ? "Settings" : "Login" }
+    /// Account → "Forgot your password?" also opens this screen for a signed-in member.
+    private var backTitle: String { session.isSignedIn ? "Account" : "Login" }
 
     var body: some View {
         WTScreen(title: "Forgot Password") {
@@ -34,6 +34,9 @@ struct ForgotPasswordView: View {
                         systemImage: "envelope.fill",
                         title: "Check your email",
                         message: "If an account exists for \(email), we have sent reset instructions. For your privacy we never confirm whether an address is registered.")
+                    if BackendConfig.dataSource == .demo {
+                        InlineMessage(text: "Demo version: accounts are saved on this device only, so no email is really sent.", kind: .warning)
+                    }
                     LinkButton(title: "Use a different email") { vm.reset() }
                 } else {
                     VStack(alignment: .leading, spacing: 6) {
@@ -58,9 +61,9 @@ struct ForgotPasswordView: View {
                                   isEnabled: !vm.isSubmitting) {
                         Task { await vm.submit() }
                     }
-                    SecondaryButton(title: session.isSignedIn ? "Back to Settings" : "Return to Login") { returnBack() }
+                    SecondaryButton(title: session.isSignedIn ? "Back to Account" : "Return to Login") { returnBack() }
                 } else {
-                    PrimaryButton(title: session.isSignedIn ? "Back to Settings" : "Return to Login") { returnBack() }
+                    PrimaryButton(title: session.isSignedIn ? "Back to Account" : "Return to Login") { returnBack() }
                 }
             }
         }

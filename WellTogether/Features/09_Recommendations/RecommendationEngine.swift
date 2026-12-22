@@ -17,7 +17,7 @@ enum RecommendationEngine {
 
     // MARK: Workouts
 
-    private static func exerciseCount(for minutes: Int) -> Int {
+    static func exerciseCount(for minutes: Int) -> Int {
         switch minutes {
         case ..<25: return 3
         case 25..<40: return 4
@@ -27,7 +27,7 @@ enum RecommendationEngine {
     }
 
     /// Exercises the member can do: matching equipment (bodyweight is always allowed) and not above their level.
-    private static func eligible(_ prefs: RecommendationPreferences, _ exercises: [Exercise]) -> [Exercise] {
+    static func eligible(_ prefs: RecommendationPreferences, _ exercises: [Exercise]) -> [Exercise] {
         exercises.filter { exercise in
             exercise.level <= prefs.experience &&
             (exercise.equipment == .bodyweight || prefs.equipment.contains(exercise.equipment))
@@ -170,6 +170,8 @@ enum RecommendationEngine {
 // MARK: - Mock assistant (no live AI service in the prototype)
 
 struct MockAssistantService: AssistantService {
+
+    func generate(_ prompt: String) async -> String? { nil }
 
     private let medicalWords = ["diagnos", "medic", "pill", "prescri", "injur", "pain", "chest", "dizzy",
                                 "faint", "pregnan", "disease", "symptom", "eating disorder", "depress", "suicid"]

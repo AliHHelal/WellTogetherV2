@@ -1,7 +1,7 @@
 import SwiftUI
 
 // Sign Up — Feature 1
-// OWNER: Sayed Hadi
+// OWNER: Ali Hussain
 // Design: Figma "Sign Up" and "Sign Up (passwords do not match)".
 // ----------------------------------------------------------------------------
 //
@@ -48,6 +48,7 @@ struct SignUpView: View {
                 WTSecureField(title: "Password", text: $vm.password, prompt: "At least 8 characters",
                               error: vm.passwordError)
                     .textContentType(.newPassword)
+                Text(AuthValidation.passwordHint).font(.footnote).foregroundStyle(WTColor.textSecondary)
 
                 WTSecureField(title: "Confirm password", text: $vm.confirmPassword, prompt: "Re-enter your password",
                               error: vm.confirmError)

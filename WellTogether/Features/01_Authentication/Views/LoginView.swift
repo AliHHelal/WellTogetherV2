@@ -1,7 +1,7 @@
 import SwiftUI
 
 // Login — Feature 1
-// OWNER: Sayed Hadi
+// OWNER: Ali Hussain
 // Design: Figma "Login", "Login (Fitness Coach / Advisor / Admin)" and "Login (error)".
 // ----------------------------------------------------------------------------
 //
@@ -47,8 +47,6 @@ struct LoginView: View {
                     .textContentType(.password)
                     .submitLabel(.go)
                     .onSubmit { submit() }
-
-                rolePreview
             }
             .onChange(of: vm.email) { _, _ in vm.fieldsChanged() }
             .onChange(of: vm.password) { _, _ in vm.fieldsChanged() }
@@ -63,44 +61,6 @@ struct LoginView: View {
             }
         }
         .wtBackPill("Welcome")
-    }
-
-    // MARK: Role preview
-
-    private var rolePreview: some View {
-        WTCard {
-            VStack(alignment: .leading, spacing: 10) {
-                Text("Assigned role (routing preview)").wtSectionLabel()
-                FlowLayout(spacing: 8) {
-                    ForEach(UserRole.allCases) { role in
-                        SelectableChip(title: shortTitle(role), isSelected: vm.previewRole == role) {
-                            vm.pickDemoRole(role)
-                        }
-                        .accessibilityHint("Fills in the \(role.title.lowercased()) demo email")
-                    }
-                }
-                Text(description(of: vm.previewRole))
-                    .font(.footnote)
-                    .foregroundStyle(WTColor.textSecondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                Text("The preview never grants access. Your role always comes from your account.")
-                    .font(.caption)
-                    .foregroundStyle(WTColor.textMuted)
-            }
-        }
-    }
-
-    private func shortTitle(_ role: UserRole) -> String {
-        role == .advisor ? "Advisor" : role.title
-    }
-
-    private func description(of role: UserRole) -> String {
-        switch role {
-        case .member: return "Member: track workouts, wellness and meals."
-        case .fitnessCoach: return "Fitness Coach: assigned members' training data only."
-        case .advisor: return "Advisor: assigned members' nutrition and wellness only."
-        case .admin: return "Admin: moderation, accounts and audit history."
-        }
     }
 
     // MARK: Submit

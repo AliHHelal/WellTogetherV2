@@ -2,7 +2,7 @@ import Foundation
 import Observation
 
 // ┌──────────────────────────────────────────────────────────────────────────┐
-// │ View models for Recommendations.  OWNERS: Ali Hussain & Amjad Hussain    │
+// │ View models for Recommendations.  OWNER: Ali Hussain                     │
 // └──────────────────────────────────────────────────────────────────────────┘
 
 extension FitnessGoal {

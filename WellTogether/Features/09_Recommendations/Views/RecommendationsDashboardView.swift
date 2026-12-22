@@ -1,6 +1,6 @@
 import SwiftUI
 
-// Recommendations Dashboard — Feature 9 · OWNERS: Ali Hussain & Amjad Hussain
+// Recommendations Dashboard — Feature 9 · OWNER: Ali Hussain
 // Design: Figma "Recommendations Dashboard" (19:2676) · design document page 58.
 //
 // Illustrative recommendations based on saved preferences — NOT a medical assessment.
@@ -14,7 +14,7 @@ struct RecommendationsDashboardView: View {
 
     var body: some View {
         let prefs = recommendations.preferences
-        let suggestions = recommendations.recommendations(exercises: workouts.exercises)
+        let suggestions = recommendations.visibleRecommendations(exercises: workouts.exercises)
 
         WTScreen(title: "For You",
                  subtitle: "Illustrative, non-medical suggestions based on your saved preferences.") {
@@ -28,6 +28,16 @@ struct RecommendationsDashboardView: View {
                             StatusPill(text: "\(profile.profile.weeklyTarget) / week", tint: WTColor.blue)
                         }
                     }
+                }
+
+                NavRow(systemImage: "calendar.badge.checkmark", tint: WTColor.violet, title: "Your Week",
+                       subtitle: "A summary of your logs and a workout plan") {
+                    router.push(.recommendations(.weeklyReview))
+                }
+
+                if suggestions.isEmpty {
+                    EmptyStateView(systemImage: "sparkles", title: "No suggestions left",
+                                   message: "You hid them all. Show them again or change your preferences.")
                 }
 
                 ForEach(suggestions) { suggestion in
@@ -57,6 +67,12 @@ struct RecommendationsDashboardView: View {
                     .buttonStyle(.plain)
                     .accessibilityElement(children: .combine)
                     .accessibilityHint("Shows why this was suggested")
+                }
+
+                if !recommendations.hiddenIDs.isEmpty {
+                    LinkButton(title: "Show Hidden Suggestions", systemImage: "eye") {
+                        withAnimation(.snappy) { recommendations.showHidden() }
+                    }
                 }
 
                 InlineMessage(text: "Not medical advice. Talk to a qualified professional about health concerns.",

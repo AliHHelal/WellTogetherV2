@@ -3,11 +3,9 @@ import Foundation
 /// One place for switches the team flips while building.
 enum AppConfig {
 
-    /// While teammates are still building the Authentication screens (Feature 1),
-    /// this skips straight into the app as `debugRole` so everybody can work on their own screens.
-    ///
-    /// ➜ SAYED: set this to `false` once Welcome / Login / Sign Up work.
-    static let bypassAuth = true
+    /// true skips sign-in and opens the app as `debugRole`, which is handy while you work on one screen.
+    /// Keep it `false` in main: members sign in once and stay signed in (Sprint 4).
+    static let bypassAuth = false
 
     /// Which role the app starts as when `bypassAuth` is true.
     /// Change to `.fitnessCoach`, `.advisor` or `.admin` to work on those flows.

@@ -12,6 +12,11 @@ enum SharedRoute: FeatureRoute {
     case searchUsers
     case friendRequests
     case devMenu
+    case account
+    case changeEmail
+    case changePassword
+    case deleteAccount
+    case trends
 
     @ViewBuilder var destination: some View {
         switch self {
@@ -24,6 +29,11 @@ enum SharedRoute: FeatureRoute {
         case .searchUsers: SearchUsersView()
         case .friendRequests: FriendRequestsView()
         case .devMenu: DevMenuView()
+        case .account: AccountView()
+        case .changeEmail: ChangeEmailView()
+        case .changePassword: ChangePasswordView()
+        case .deleteAccount: DeleteAccountView()
+        case .trends: TrendsView()
         }
     }
 
@@ -38,6 +48,11 @@ enum SharedRoute: FeatureRoute {
             .searchUsers,
             .friendRequests,
             .devMenu,
+            .account,
+            .changeEmail,
+            .changePassword,
+            .deleteAccount,
+            .trends,
         ]
     }
 }

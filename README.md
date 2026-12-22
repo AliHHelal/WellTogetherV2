@@ -21,10 +21,10 @@ earn badges, and stay motivated with friends. Built with **SwiftUI** for the IT8
 4. First time only: **WellTogether target → Signing & Capabilities → Team** — choose your personal team (needed to build for a real device; the Simulator doesn't need it).
 
 Without any config files the app runs in **demo mode** on realistic built-in test data, so every screen works immediately.
-Demo mode skips sign-in and opens as a member (`AppConfig.bypassAuth`). **Settings → Developer tools** switches between
+Sign up or log in with a demo account; you stay logged in until you log out. Set `AppConfig.bypassAuth` to `true` to skip sign-in while you work. **Settings → Developer tools** switches between
 member / coach / advisor / admin, jumps to any screen, and resets the demo data.
 
-Demo accounts (used by the Login screen once it is built): `member@`, `coach@`, `advisor@`, `admin@` `welltogether.app`,
+Demo accounts: `member@`, `coach@`, `advisor@`, `admin@` `welltogether.app`,
 password `welltogether`.
 
 ## Features

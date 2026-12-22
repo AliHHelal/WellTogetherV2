@@ -4,7 +4,7 @@ import CryptoKit
 
 // ┌──────────────────────────────────────────────────────────────────────────┐
 // │ SessionStore — who is signed in, and as which role.                      │
-// │ OWNER: Sayed Hadi (Feature 1). Foundation written by Ali; extend freely. │
+// │ OWNER: Ali Hussain (Account, Profile & Analytics, folders 01 + 12).     │
 // │                                                                          │
 // │ Demo mode only: no backend, no Firebase. Members created with Sign Up    │
 // │ are saved on the device (`wt.auth.accounts`) with a salted SHA-256 hash  │
@@ -86,12 +86,19 @@ final class SessionStore {
 
     private(set) var registeredMembers: [RegisteredMember] = []
 
+    /// Set once after Delete Account. WellTogetherApp then rebuilds every store.
+    private(set) var accountWasDeleted = false
+
     private static let accountsKey = "auth.accounts"
+    /// Only the email is saved. The role is looked up again at launch, so editing saved data can't raise it.
+    private static let signedInKey = "auth.signedInEmail"
 
     init() {
         registeredMembers = Persistence.load([RegisteredMember].self, key: Self.accountsKey) ?? []
         if AppConfig.bypassAuth {
             phase = .ready(AppConfig.debugRole)
+        } else {
+            restoreSession()
         }
     }
 
@@ -101,6 +108,20 @@ final class SessionStore {
     }
 
     var isSignedIn: Bool { role != nil }
+
+    /// Stays logged in between launches, until Log Out.
+    private func restoreSession() {
+        guard let email = Persistence.load(String.self, key: Self.signedInKey) else { return }
+        if let demo = DemoAccount.find(email: email) {
+            currentEmail = Self.normalise(email)
+            phase = .ready(demo.role)
+        } else if registeredMembers.contains(where: { $0.email == email && $0.onboardingComplete }) {
+            currentEmail = email
+            phase = .ready(.member)
+        } else {
+            Persistence.remove(key: Self.signedInKey)
+        }
+    }
 
     // MARK: Auth actions
 
@@ -133,7 +154,7 @@ final class SessionStore {
     func registerDemoMember(displayName: String, email: String, password: String) -> RegistrationResult {
         let name = displayName.trimmingCharacters(in: .whitespacesAndNewlines)
         let key = Self.normalise(email)
-        guard !name.isEmpty, AuthValidation.isValidEmail(key), password.count >= AuthValidation.minPasswordLength else {
+        guard !name.isEmpty, AuthValidation.isValidEmail(key), AuthValidation.passwordProblem(password, email: key) == nil else {
             return .invalidInput
         }
         // The member went Back from onboarding to Sign Up and submitted again: update that same unfinished
@@ -187,7 +208,9 @@ final class SessionStore {
 
     /// Signs in a verified account and remembers its email.
     func signIn(as role: UserRole, email: String) {
-        currentEmail = Self.normalise(email)
+        let key = Self.normalise(email)
+        currentEmail = key
+        Persistence.save(key, key: Self.signedInKey)
         signIn(as: role)
     }
 
@@ -198,6 +221,7 @@ final class SessionStore {
             Persistence.save(registeredMembers, key: Self.accountsKey)
         }
         currentEmail = pendingEmail ?? currentEmail
+        if let currentEmail { Persistence.save(currentEmail, key: Self.signedInKey) }
         needsOnboarding = false
         pendingDisplayName = nil
         pendingEmail = nil
@@ -208,7 +232,63 @@ final class SessionStore {
     func signOut() {
         needsOnboarding = false
         currentEmail = nil
+        Persistence.remove(key: Self.signedInKey)
         phase = .signedOut
+    }
+
+    // MARK: Account changes (each one asks for the current password again)
+
+    /// True for accounts made with Sign Up. The shared demo accounts can't be changed or deleted.
+    var canManageAccount: Bool { ownAccountIndex != nil }
+
+    private var ownAccountIndex: Int? {
+        guard let currentEmail else { return nil }
+        return registeredMembers.firstIndex { $0.email == currentEmail }
+    }
+
+    private func verifiedAccountIndex(password: String) throws -> Int {
+        guard let index = ownAccountIndex else { throw AccountError.notAvailable }
+        let member = registeredMembers[index]
+        guard Self.hash(password, salt: member.salt) == member.passwordHash else { throw AccountError.wrongPassword }
+        return index
+    }
+
+    func changeEmail(to newEmail: String, password: String) throws {
+        let index = try verifiedAccountIndex(password: password)
+        let key = Self.normalise(newEmail)
+        guard AuthValidation.isValidEmail(key) else { throw AccountError.invalidEmail }
+        guard key != registeredMembers[index].email else { throw AccountError.sameEmail }
+        guard !isEmailTaken(key) else { throw AccountError.emailTaken }
+        registeredMembers[index].email = key
+        Persistence.save(registeredMembers, key: Self.accountsKey)
+        currentEmail = key
+        Persistence.save(key, key: Self.signedInKey)
+    }
+
+    func changePassword(current: String, new: String) throws {
+        let index = try verifiedAccountIndex(password: current)
+        if let problem = AuthValidation.passwordProblem(new, email: registeredMembers[index].email) {
+            throw AccountError.weakPassword(problem)
+        }
+        guard new != current else { throw AccountError.samePassword }
+        let salt = UUID().uuidString
+        registeredMembers[index].salt = salt
+        registeredMembers[index].passwordHash = Self.hash(new, salt: salt)
+        Persistence.save(registeredMembers, key: Self.accountsKey)
+    }
+
+    func checkPassword(_ password: String) throws {
+        _ = try verifiedAccountIndex(password: password)
+    }
+
+    /// Deletes the account and everything saved on this device. Other sign-ups and moderation records stay.
+    func deleteAccount(password: String) throws {
+        let index = try verifiedAccountIndex(password: password)
+        registeredMembers.remove(at: index)
+        Persistence.save(registeredMembers, key: Self.accountsKey)
+        Persistence.resetAll(keeping: [Self.accountsKey, "moderation.v1"])
+        signOut()
+        accountWasDeleted = true
     }
 
     // MARK: Helpers
@@ -223,9 +303,44 @@ final class SessionStore {
     }
 }
 
+enum AccountError: LocalizedError, Equatable {
+    case notAvailable, wrongPassword, invalidEmail, sameEmail, emailTaken, samePassword
+    case weakPassword(String)
+
+    var errorDescription: String? {
+        switch self {
+        case .notAvailable: return "Demo accounts can't be changed. Sign up for your own account first."
+        case .wrongPassword: return "Your current password is not correct."
+        case .invalidEmail: return "Enter a valid email address."
+        case .sameEmail: return "That is already your email address."
+        case .emailTaken: return "That email address can't be used. Try a different one."
+        case .samePassword: return "Choose a password that is different from the current one."
+        case .weakPassword(let problem): return problem
+        }
+    }
+}
+
 /// Validation rules shared by Login, Sign Up and Forgot Password.
 enum AuthValidation {
     static let minPasswordLength = 8
+    static let passwordHint = "At least 8 characters, with a letter and a number"
+
+    private static let commonPasswords: Set<String> = [
+        "password1", "password12", "password123", "passw0rd", "welcome1", "welcome123", "qwerty123", "abc12345",
+        "abcd1234", "iloveyou1", "letmein1", "admin123", "football1", "welltogether1", "1q2w3e4r", "a1234567",
+    ]
+
+    /// What is wrong with a new password, or nil when it is fine. Existing passwords are not affected.
+    static func passwordProblem(_ password: String, email: String = "") -> String? {
+        if password.count < minPasswordLength { return "Use at least \(minPasswordLength) characters." }
+        if !password.contains(where: \.isLetter) { return "Add at least one letter." }
+        if !password.contains(where: \.isNumber) { return "Add at least one number." }
+        let lower = password.lowercased()
+        if commonPasswords.contains(lower) { return "This password is too common. Choose another one." }
+        let name = email.lowercased().split(separator: "@").first.map(String.init) ?? ""
+        if name.count >= 4 && lower.contains(name) { return "Don't use your email address in your password." }
+        return nil
+    }
 
     static func isValidEmail(_ email: String) -> Bool {
         let trimmed = email.trimmingCharacters(in: .whitespacesAndNewlines)

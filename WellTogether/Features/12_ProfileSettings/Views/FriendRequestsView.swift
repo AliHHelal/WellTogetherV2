@@ -13,10 +13,11 @@ struct FriendRequestsView: View {
     @Environment(AppEnvironment.self) private var env
     @Environment(SocialStore.self) private var social
     @Environment(Router.self) private var router
+    @Environment(BlockStore.self) private var blocks
     @State private var tab: RequestTab = .received
 
     var body: some View {
-        let incoming = social.incomingRequests
+        let incoming = social.incomingRequests.filter { !blocks.isBlocked($0.memberID) }
         let outgoing = social.outgoingRequests
 
         WTScreen(title: "Friend Requests") {

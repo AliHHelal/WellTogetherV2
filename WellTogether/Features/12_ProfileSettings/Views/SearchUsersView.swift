@@ -20,6 +20,7 @@ private enum PeopleFilter: Hashable, CaseIterable {
 struct SearchUsersView: View {
     @Environment(SocialStore.self) private var social
     @Environment(Router.self) private var router
+    @Environment(BlockStore.self) private var blocks
     @State private var query = ""
     @State private var filter: PeopleFilter = .all
 
@@ -47,8 +48,7 @@ struct SearchUsersView: View {
         }
         .safeAreaInset(edge: .bottom) {
             WTBottomBar {
-                PrimaryButton(title: social.incomingRequests.isEmpty ? "Review Requests"
-                                                                     : "Review Requests (\(social.incomingRequests.count))") {
+                PrimaryButton(title: waitingCount == 0 ? "Review Requests" : "Review Requests (\(waitingCount))") {
                     router.push(.shared(.friendRequests))
                 }
                 LinkButton(title: "Back to Friends") { router.popTo(.social(.friendsList)) }
@@ -57,10 +57,13 @@ struct SearchUsersView: View {
         .wtBackPill("Friends List")
     }
 
+    private var waitingCount: Int { social.incomingRequests.filter { !blocks.isBlocked($0.memberID) }.count }
+
     /// Public display name only; no private data is ever searched.
     private var results: [Member] {
         let text = query.trimmingCharacters(in: .whitespaces).lowercased()
         return social.directory
+            .filter { !blocks.isBlocked($0.id) }
             .filter { text.isEmpty || $0.displayName.lowercased().contains(text) }
             .filter { member in
                 switch filter {

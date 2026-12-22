@@ -57,7 +57,7 @@ struct SettingsView: View {
                        subtitle: "View all notifications") { router.push(.shared(.notifications)) }
                     .padding(.top, WTSpace.xs)
                 NavRow(systemImage: "key.fill", tint: WTColor.violet, title: "Account & Password",
-                       subtitle: "Reset your password") { router.push(.auth(.forgotPassword)) }
+                       subtitle: "Email, password, delete account") { router.push(.shared(.account)) }
 
                 if AppConfig.showDeveloperTools {
                     NavRow(systemImage: "wrench.and.screwdriver.fill", tint: WTColor.textSecondary,

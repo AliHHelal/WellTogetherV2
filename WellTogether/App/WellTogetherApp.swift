@@ -20,12 +20,17 @@ struct WellTogetherApp: App {
             ZStack {
                 RootView()
                     .injectStores(env)
+                    .id(ObjectIdentifier(env))
 
                 if showSplash {
                     SplashView()
                         .transition(.opacity)
                         .zIndex(1)
                 }
+            }
+            .onChange(of: env.session.accountWasDeleted) { _, deleted in
+                // Every store still holds the deleted account's data in memory, so start with new ones.
+                if deleted { env = AppEnvironment() }
             }
             .preferredColorScheme(AppConfig.forceDarkMode ? .dark : nil)
             .task {
