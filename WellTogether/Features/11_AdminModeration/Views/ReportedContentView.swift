@@ -1,8 +1,7 @@
 import SwiftUI
 
-// Reported Content — Feature 11
-// OWNER: Hussain
-// ----------------------------------------------------------------------------
+// Reported Content — Feature 11 · OWNER: Hussain
+// Design: Figma "Reported Content" (24:3281) · design document page 69.
 //
 // SPEC (design document, page 69):
 //   Pending reports with reason, priority and content type. Selecting a report
@@ -10,25 +9,51 @@ import SwiftUI
 //
 // UI elements → what they do:
 //   • Header / Back — Returns to the dashboard → Admin Dashboard.
-//   • Queue filter — Filters reports by status in place.
+//   • Queue filter — Filters reports by status in place (plus a priority filter).
 //   • Search reports — Filters moderation records.
 //   • Report rows — Show report ID, priority, content type and reason; opening
 //     one → Report Details.
-//   • Back to Admin Dashboard — Returns without changing report status → Admin
+//   • Back to Admin Dashboard button — Returns without changing report status → Admin
 //     Dashboard.
-//   • button —
 //
-// HOW TO BUILD THIS SCREEN:
-//   1. Wrap the content in WTScreen(title:) { … } and use the components in Core/Components.
-//   2. Read data from your stores with @Environment (see AppEnvironment).
-//   3. Navigate with router.push(.feature(.screen)) — routes live in this feature's *Route.swift.
-//   4. Keep logic in a ViewModel / repository (see docs/TEAM_GUIDE.md), not in the view.
-//   5. Replace the ScreenPlaceholder below with your real UI.
+// MVVM: ReportedContentViewModel builds the filtered list; this screen never changes a report.
 
 struct ReportedContentView: View {
+    @Environment(ModerationStore.self) private var store
+    @Environment(Router.self) private var router
+    @State private var viewModel = ReportedContentViewModel()
 
     var body: some View {
-        ScreenPlaceholder(title: "Reported Content", feature: "Feature 11", owner: "Hussain",
-                          summary: "Pending reports with reason, priority and content type. Selecting a report opens the evidence before any action.")
+        @Bindable var vm = viewModel
+        let results = vm.filtered(store)
+
+        WTScreen(title: "Reported Content", subtitle: "Open a report to review the evidence before any action.") {
+            VStack(alignment: .leading, spacing: WTSpace.m) {
+                FilterChips(options: ReportedContentViewModel.StatusFilter.allCases, selection: $vm.status) { $0.rawValue }
+                FilterChips(options: ReportedContentViewModel.PriorityFilter.allCases, selection: $vm.priority) {
+                    $0 == .all ? "Any priority" : "\($0.rawValue) priority"
+                }
+                WTSearchField(text: $vm.search, prompt: "Search reports")
+
+                if results.isEmpty {
+                    EmptyStateView(systemImage: "tray",
+                                   title: store.reports.isEmpty ? "No reports yet" : "No reports match",
+                                   message: store.reports.isEmpty ? "Reports from members appear here." : "Try another filter or search.")
+                } else {
+                    Text("\(results.count) report\(results.count == 1 ? "" : "s")")
+                        .font(.footnote).foregroundStyle(WTColor.textSecondary)
+                    ForEach(results) { report in
+                        ReportRowCard(report: report)
+                    }
+                }
+            }
+        }
+        .safeAreaInset(edge: .bottom) {
+            WTBottomBar {
+                SecondaryButton(title: "Back to Admin Dashboard") { router.popToRoot() }
+            }
+        }
+        .wtBackPill("Admin Dashboard")
+        .adminOnly()
     }
 }
