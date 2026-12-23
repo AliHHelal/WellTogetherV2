@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Feature 3 · Ali Hussain — the screens in this feature.
+/// Feature 3 · Amjad Hussain — the screens in this feature.
 /// Add a case here when you add a screen, then show it in `destination`.
 enum WellnessRoute: FeatureRoute {
     case goalsDashboard

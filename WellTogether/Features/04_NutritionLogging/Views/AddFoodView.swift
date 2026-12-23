@@ -27,6 +27,7 @@ struct AddFoodView: View {
     @Environment(AppEnvironment.self) private var env
     @Environment(Router.self) private var router
     @State private var vm = AddFoodViewModel()
+    @State private var showDeleteConfirm = false
 
     private var food: Food? { nutrition.food(id: foodID) }
     private var isEditing: Bool { entryID != nil }
@@ -43,6 +44,15 @@ struct AddFoodView: View {
                         .foregroundStyle(WTColor.textPrimary)
                     Text("Standard serving: \(food.servingDescription) (\(Format.number(food.calories)) kcal)")
                         .wtSecondaryText()
+                }
+
+                HStack(spacing: WTSpace.s) {
+                    CompactButton(title: nutrition.isSaved(foodID) ? "Remove From Saved" : "Save Food") {
+                        nutrition.toggleSaved(foodID)
+                    }
+                    if nutrition.isCustom(foodID) && !isEditing {
+                        CompactButton(title: "Delete My Food", style: .destructive) { showDeleteConfirm = true }
+                    }
                 }
 
                 WTTextField(
@@ -105,6 +115,19 @@ struct AddFoodView: View {
                 LinkButton(title: "Cancel") {
                     router.pop()
                 }
+            }
+        }
+        .overlay {
+            if showDeleteConfirm {
+                WTConfirmDialog(title: "Delete this food?",
+                                message: "It will no longer appear in search. Meals you already logged keep their totals.",
+                                confirmTitle: "Delete",
+                                onConfirm: {
+                                    showDeleteConfirm = false
+                                    router.pop()
+                                    nutrition.deleteCustomFood(id: foodID)
+                                },
+                                onCancel: { showDeleteConfirm = false })
             }
         }
         .wtBackPill(isEditing ? "Meal Diary" : "Food Search")

@@ -1,6 +1,6 @@
 import SwiftUI
 
-// Goal Progress — Feature 3 · OWNER: Ali Hussain
+// Goal Progress — Feature 3 · OWNER: Amjad Hussain
 // Design: Figma "Goal Progress" (14:1062), "(sleep)" (14:1201), "(edit)" (14:1349) · design document page 33.
 //
 // Hydration detail with today's completion bar, recent history and an in-place edit state.
@@ -13,6 +13,7 @@ struct GoalProgressView: View {
     @Environment(SettingsStore.self) private var settings
     @Environment(Router.self) private var router
     @State private var viewModel = GoalProgressViewModel()
+    @State private var showDeleteConfirm = false
 
     var body: some View {
         Group {
@@ -25,6 +26,7 @@ struct GoalProgressView: View {
                 }
             }
         }
+        .overlay { deleteDialog }
         .wtBackPill("Goals Dashboard")
     }
 
@@ -68,24 +70,58 @@ struct GoalProgressView: View {
                     }
                 }
 
+                if goal.isPaused {
+                    InlineMessage(text: "This goal is paused. It doesn't count today, and paused days never break your streak.", kind: .info)
+                }
+
+                WTCard {
+                    HStack {
+                        StatBlock(label: "Current streak", value: "\(wellness.currentStreak(for: goal))", unit: "days", tint: WTColor.limeText)
+                        Spacer()
+                        StatBlock(label: "Best streak", value: "\(wellness.bestStreak(for: goal))", unit: "days")
+                    }
+                }
+
                 FilterChips(options: [7, 14, 30], selection: $vm.periodDays) { "\($0) days" }
 
                 if vm.isEditing {
                     editCard(goal: goal)
                 } else {
                     historyCard(goal: goal, records: records, consistency: consistency)
+                    SecondaryButton(title: goal.isPaused ? "Resume Goal" : "Pause Goal",
+                                    systemImage: goal.isPaused ? "play.fill" : "pause.fill") {
+                        withAnimation(.snappy) { wellness.setPaused(!goal.isPaused, goalID: goal.id) }
+                    }
+                    if !goal.isBuiltIn {
+                        DestructiveButton(title: "Delete Goal", systemImage: "trash") { showDeleteConfirm = true }
+                    }
                 }
             }
         }
         .safeAreaInset(edge: .bottom) {
             if !vm.isEditing {
                 WTBottomBar {
-                    PrimaryButton(title: "Update Today's Check-In") { router.push(.wellness(.dailyCheckIn)) }
+                    PrimaryButton(title: "Update Today's Check-In", isEnabled: !goal.isPaused) { router.push(.wellness(.dailyCheckIn)) }
                     SecondaryButton(title: "Edit Goal Target") {
                         withAnimation(.snappy) { vm.beginEdit(goal: goal, settings: settings) }
                     }
                 }
             }
+        }
+    }
+
+    @ViewBuilder
+    private var deleteDialog: some View {
+        if showDeleteConfirm, let goal = wellness.goal(id: goalID) {
+            WTConfirmDialog(title: "Delete goal?",
+                            message: "\(goal.name) and its history will be removed. This can't be undone. Pause it instead if you want to come back to it.",
+                            confirmTitle: "Delete",
+                            onConfirm: {
+                                showDeleteConfirm = false
+                                router.pop()
+                                wellness.deleteGoal(id: goal.id)
+                            },
+                            onCancel: { showDeleteConfirm = false })
         }
     }
 

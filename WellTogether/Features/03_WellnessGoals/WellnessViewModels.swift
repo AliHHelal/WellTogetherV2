@@ -2,7 +2,7 @@ import Foundation
 import Observation
 
 // ┌──────────────────────────────────────────────────────────────────────────┐
-// │ View models for the Wellness Goals forms.  OWNER: Ali Hussain (Feature 3)│
+// │ View models for the Wellness Goals forms.  OWNER: Amjad Hussain (Feature 3)│
 // │                                                                          │
 // │ MVVM split used by every form in the app:                                │
 // │   View       — layout only, binds to the view model's fields             │
@@ -19,7 +19,7 @@ import Observation
 final class CreateGoalViewModel {
     var name = ""
     private(set) var category: GoalCategory = .activity
-    var targetText = Format.number(GoalCategory.activity.defaultTarget)
+    var targetText = FieldText.number(GoalCategory.activity.defaultTarget)
     var unit = GoalCategory.activity.defaultUnit
     var startDate = Date()
     var reminderEnabled = false
@@ -28,7 +28,7 @@ final class CreateGoalViewModel {
     func setCategory(_ new: GoalCategory) {
         guard new != category else { return }
         category = new
-        targetText = Format.number(new.defaultTarget)
+        targetText = FieldText.number(new.defaultTarget)
         unit = new.defaultUnit
     }
 
@@ -98,14 +98,14 @@ final class DailyCheckInViewModel {
         let existing = wellness.todayCheckIn
         let unit = settings.volumeUnit
         let water = existing?.waterML ?? 0
-        waterText = water > 0 ? Format.number(settings.volumeValue(water), decimals: unit.decimals) : ""
+        waterText = water > 0 ? FieldText.number(settings.volumeValue(water), decimals: unit.decimals) : ""
         let sleep = existing?.sleepHours ?? 0
-        sleepText = sleep > 0 ? Format.number(sleep, decimals: 1) : ""
+        sleepText = sleep > 0 ? FieldText.number(sleep, decimals: 1) : ""
         mood = existing?.mood
         note = existing?.note ?? ""
-        for goal in wellness.customGoals where goal.startDate.startOfDay <= date {
+        for goal in wellness.customGoals where goal.startDate.startOfDay <= date && !goal.isPaused {
             let value = existing?.customValues[goal.id] ?? 0
-            customTexts[goal.id] = value > 0 ? Format.number(value, decimals: 1) : ""
+            customTexts[goal.id] = value > 0 ? FieldText.number(value, decimals: 1) : ""
         }
     }
 
@@ -114,7 +114,7 @@ final class DailyCheckInViewModel {
         let current = Format.parse(waterText) ?? 0
         let unit = settings.volumeUnit
         let total = current + amount
-        waterText = Format.number(unit == .ml ? total.rounded() : (total * 10).rounded() / 10, decimals: unit.decimals)
+        waterText = FieldText.number(unit == .ml ? total.rounded() : (total * 10).rounded() / 10, decimals: unit.decimals)
     }
 
     // MARK: Validation
@@ -155,9 +155,10 @@ final class DailyCheckInViewModel {
         guard isValid(settings: settings),
               let water = parsed(waterText), let sleep = parsed(sleepText) else { return false }
 
-        var custom: [String: Double] = [:]
+        // Start from what is stored, so a paused goal keeps the value logged before it was paused.
+        var custom = wellness.todayCheckIn?.customValues ?? [:]
         for (id, text) in customTexts {
-            if let value = parsed(text), value > 0 { custom[id] = value }
+            if let value = parsed(text), value > 0 { custom[id] = value } else { custom[id] = nil }
         }
 
         wellness.saveCheckIn(DailyCheckIn(
@@ -186,7 +187,7 @@ final class GoalProgressViewModel {
     func beginEdit(goal: WellnessGoal, settings: SettingsStore) {
         let value = goal.category == .water ? settings.volumeValue(goal.dailyTarget) : goal.dailyTarget
         let decimals = goal.category == .water ? settings.volumeUnit.decimals : 1
-        targetText = Format.number(value, decimals: decimals)
+        targetText = FieldText.number(value, decimals: decimals)
         reminderEnabled = goal.reminderEnabled
         showErrors = false
         isEditing = true
@@ -200,7 +201,7 @@ final class GoalProgressViewModel {
     var targetError: String? {
         guard showErrors else { return nil }
         guard let value = Format.parse(targetText), value > 0 else { return "Enter a number greater than 0." }
-        return nil
+        return value > 100_000 ? "That target looks too large." : nil
     }
 
     /// Validates and saves the new target + reminder. Returns true on success.

@@ -1,6 +1,6 @@
 import SwiftUI
 
-// Daily Wellness Check-In — Feature 3 · OWNER: Ali Hussain
+// Daily Wellness Check-In — Feature 3 · OWNER: Amjad Hussain
 // Design: Figma "Daily Wellness Check-In" (14:922) · design document page 32.
 //
 // A dated entry for water, previous-night sleep and a plain-language mood.
@@ -36,7 +36,7 @@ struct DailyCheckInView: View {
                 WTTextField(title: sleepTitle(sleepGoal), text: $vm.sleepText,
                             prompt: "0", keyboard: .decimalPad, error: vm.sleepError)
 
-                ForEach(wellness.customGoals.filter { $0.startDate.startOfDay <= vm.date }) { goal in
+                ForEach(wellness.customGoals.filter { $0.startDate.startOfDay <= vm.date && !$0.isPaused }) { goal in
                     WTTextField(
                         title: "\(goal.name) (target \(goal.targetText(settings: settings)))",
                         text: Binding(

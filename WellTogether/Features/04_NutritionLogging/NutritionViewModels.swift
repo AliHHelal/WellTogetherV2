@@ -4,13 +4,39 @@ import Observation
 @Observable
 @MainActor
 final class FoodSearchViewModel {
+    enum Tab: String, CaseIterable, Hashable {
+        case all = "All"
+        case recent = "Recent"
+        case saved = "Saved"
+        case mine = "My foods"
+    }
+
     var searchText: String = ""
-    var selectedMeal: MealCategory? = nil
+    var tab: Tab = .all
 
     func filteredFoods(from store: NutritionStore) -> [Food] {
+        let source: [Food]
+        switch tab {
+        case .all: source = store.foods
+        case .recent: source = store.recentFoods(limit: 20)
+        case .saved: source = store.savedFoods
+        case .mine: source = store.myFoods
+        }
         let q = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !q.isEmpty else { return store.foods }
-        return store.foods.filter { $0.name.localizedCaseInsensitiveContains(q) }
+        return q.isEmpty ? source : source.filter { $0.name.localizedCaseInsensitiveContains(q) }
+    }
+
+    /// Title and message for an empty list.
+    var emptyText: (title: String, message: String) {
+        if !searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            return ("No foods found", "Try another search, or create the food yourself.")
+        }
+        switch tab {
+        case .all: return ("No foods", "Create your first food.")
+        case .recent: return ("Nothing logged yet", "Foods you log appear here.")
+        case .saved: return ("No saved foods", "Open a food and tap Save Food to keep it here.")
+        case .mine: return ("No foods of your own", "Create a food with the values from its label.")
+        }
     }
 }
 
@@ -28,7 +54,7 @@ final class AddFoodViewModel {
         guard !loaded else { return }
         loaded = true
         if let entryID, let existing = store.entry(id: entryID) {
-            quantityText = Format.number(existing.quantity, decimals: existing.unit == .grams ? 0 : 1)
+            quantityText = FieldText.number(existing.quantity, decimals: existing.unit == .grams ? 0 : 1)
             unit = existing.unit
             meal = existing.meal
             date = existing.date

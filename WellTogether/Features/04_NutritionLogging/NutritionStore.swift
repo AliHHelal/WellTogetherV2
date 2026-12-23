@@ -67,12 +67,24 @@ final class NutritionStore {
     private static let storageKey = "nutrition.entries"
     private static let targetsKey = "nutrition.targets"
 
+    private static let customFoodsKey = "nutrition.customFoods"
+    private static let savedFoodsKey = "nutrition.savedFoods"
+
+    private struct CustomFoods: Codable {
+        var foods: [Food] = []
+        /// Deleted foods stay here so old diary entries keep their name and totals.
+        var deleted: [Food] = []
+    }
+
     private struct SavedTargets: Codable {
         var targets: NutritionTargets
         var setBy: PlanSource
     }
 
-    let foods: [Food] = NutritionSeed.foods
+    /// Everything that can be logged: the member's own foods first, then the built-in list.
+    var foods: [Food] { customFoods.foods + NutritionSeed.foods }
+    private var customFoods: CustomFoods
+    private(set) var savedFoodIDs: Set<String>
     private(set) var entries: [NutritionEntry]
     private(set) var targets: NutritionTargets
     /// Who set the targets. nil = the app's defaults, never changed.
@@ -81,19 +93,50 @@ final class NutritionStore {
     init() {
         let saved: [NutritionEntry] = Persistence.load([NutritionEntry].self, key: Self.storageKey) ?? []
         entries = saved.isEmpty ? NutritionSeed.entries(foods: NutritionSeed.foods) : saved
+        customFoods = Persistence.load(CustomFoods.self, key: Self.customFoodsKey) ?? CustomFoods()
+        savedFoodIDs = Persistence.load(Set<String>.self, key: Self.savedFoodsKey) ?? []
         let savedTargets = Persistence.load(SavedTargets.self, key: Self.targetsKey)
         targets = savedTargets?.targets ?? NutritionTargets()
         targetsSetBy = savedTargets?.setBy
     }
 
-    func food(id: String) -> Food? { foods.first { $0.id == id } }
+    func food(id: String) -> Food? {
+        foods.first { $0.id == id } ?? customFoods.deleted.first { $0.id == id }
+    }
+
+    // MARK: Custom and saved foods
+
+    var myFoods: [Food] { customFoods.foods }
+    var savedFoods: [Food] { foods.filter { savedFoodIDs.contains($0.id) } }
+
+    func isCustom(_ foodID: String) -> Bool { customFoods.foods.contains { $0.id == foodID } }
+    func isSaved(_ foodID: String) -> Bool { savedFoodIDs.contains(foodID) }
+
+    func addCustomFood(_ food: Food) {
+        customFoods.foods.insert(food, at: 0)
+        Persistence.save(customFoods, key: Self.customFoodsKey)
+    }
+
+    /// Removes the food from search. Diary entries that used it keep their numbers.
+    func deleteCustomFood(id: String) {
+        guard let index = customFoods.foods.firstIndex(where: { $0.id == id }) else { return }
+        customFoods.deleted.append(customFoods.foods.remove(at: index))
+        savedFoodIDs.remove(id)
+        Persistence.save(customFoods, key: Self.customFoodsKey)
+        Persistence.save(savedFoodIDs, key: Self.savedFoodsKey)
+    }
+
+    func toggleSaved(_ foodID: String) {
+        if savedFoodIDs.contains(foodID) { savedFoodIDs.remove(foodID) } else { savedFoodIDs.insert(foodID) }
+        Persistence.save(savedFoodIDs, key: Self.savedFoodsKey)
+    }
     func entry(id: String) -> NutritionEntry? { entries.first { $0.id == id } }
 
     func recentFoods(limit: Int = 5) -> [Food] {
         var seen = Set<String>()
         var result: [Food] = []
         for entry in entries.sorted(by: { $0.date > $1.date }) {
-            if !seen.contains(entry.foodID), let f = food(id: entry.foodID) {
+            if !seen.contains(entry.foodID), let f = foods.first(where: { $0.id == entry.foodID }) {
                 seen.insert(entry.foodID)
                 result.append(f)
                 if result.count >= limit { break }

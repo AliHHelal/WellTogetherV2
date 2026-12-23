@@ -1,6 +1,6 @@
 import SwiftUI
 
-// Create Goal — Feature 3 · OWNER: Ali Hussain
+// Create Goal — Feature 3 · OWNER: Amjad Hussain
 // Design: Figma "Create Goal" (14:783) · design document page 31.
 //
 // A focused form for a member-defined daily goal. State and validation live in `CreateGoalViewModel`.

@@ -51,6 +51,11 @@ struct NutritionDashboardView: View {
                 MacroRow(label: "Fat", current: totals.fat, target: targets.fat, tint: WTColor.violet)
             }
 
+            NavRow(systemImage: "target", tint: WTColor.blue, title: "Daily targets",
+                   subtitle: nutrition.targetsSetBy.map { $0 == .member ? "Set by you" : $0.label } ?? "App defaults · tap to change") {
+                router.push(.nutrition(.targets))
+            }
+
             PrimaryButton(title: "Log Food", systemImage: "plus.circle.fill") {
                 router.push(.nutrition(.foodSearch))
             }

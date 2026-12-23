@@ -141,7 +141,7 @@ private struct PlannedSetRow: View {
             Text("reps").wtSecondaryText()
         }
         .onAppear {
-            loadText = Format.number(unit.fromKG(set.loadKg), decimals: 1)
+            loadText = FieldText.number(unit.fromKG(set.loadKg), decimals: 1)
             repsText = "\(set.reps)"
         }
     }

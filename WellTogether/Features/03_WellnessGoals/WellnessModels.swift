@@ -1,7 +1,7 @@
 import SwiftUI
 
 // ┌──────────────────────────────────────────────────────────────────────────┐
-// │ Wellness Goals — data models.  OWNER: Ali Hussain (Feature 3)            │
+// │ Wellness Goals — data models.  OWNER: Amjad Hussain (Feature 3)          │
 // └──────────────────────────────────────────────────────────────────────────┘
 
 enum GoalCategory: String, Codable, CaseIterable, Identifiable, Hashable {
@@ -68,6 +68,18 @@ struct WellnessGoal: Identifiable, Codable, Hashable {
     var reminderEnabled: Bool
     /// The default Water and Sleep goals can be edited but not removed.
     var isBuiltIn: Bool = false
+    /// Set while the goal is paused. Optional so goals saved by an older version still load.
+    var pausedSince: Date? = nil
+    /// Finished pauses, so those days never count as missed.
+    var pastPauses: [DateInterval]? = nil
+
+    var isPaused: Bool { pausedSince != nil }
+
+    func wasPaused(on day: Date) -> Bool {
+        let day = day.startOfDay
+        if let pausedSince, day >= pausedSince.startOfDay { return true }
+        return (pastPauses ?? []).contains { day >= $0.start.startOfDay && day < $0.end.startOfDay }
+    }
 }
 
 /// Plain-language mood. A self-report, never a diagnosis.

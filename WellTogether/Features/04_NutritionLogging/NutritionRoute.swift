@@ -9,6 +9,8 @@ enum NutritionRoute: FeatureRoute {
     case mealDiary
     case mealDiaryOn(date: Date)
     case nutritionHistory
+    case targets
+    case customFood
 
     @ViewBuilder var destination: some View {
         switch self {
@@ -18,6 +20,8 @@ enum NutritionRoute: FeatureRoute {
         case .mealDiary: MealDiaryView()
         case .mealDiaryOn(let date): MealDiaryView(date: date)
         case .nutritionHistory: NutritionHistoryView()
+        case .targets: NutritionTargetsView()
+        case .customFood: CustomFoodView()
         }
     }
 
@@ -28,6 +32,8 @@ enum NutritionRoute: FeatureRoute {
             .addFood(foodID: "food-oats", entryID: nil),
             .mealDiary,
             .nutritionHistory,
+            .targets,
+            .customFood,
         ]
     }
 }

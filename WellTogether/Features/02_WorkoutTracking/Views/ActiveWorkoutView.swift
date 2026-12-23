@@ -119,11 +119,12 @@ struct ActiveWorkoutView: View {
         }
         .wtBackPill("Workout")
         .onAppear { vm.load(from: workouts) }
+        .onDisappear { vm.keepProgress(in: workouts) }
         .onReceive(ticker) { _ in vm.tick() }
     }
 }
 
-private struct ActiveSetRow: View {
+struct ActiveSetRow: View {
     let number: Int
     let set: WorkoutSet
     let unit: WeightUnit
@@ -165,7 +166,7 @@ private struct ActiveSetRow: View {
             .accessibilityLabel(set.completed ? "Mark set \(number) incomplete" : "Mark set \(number) complete")
         }
         .onAppear {
-            loadText = Format.number(unit.fromKG(set.loadKg), decimals: 1)
+            loadText = FieldText.number(unit.fromKG(set.loadKg), decimals: 1)
             repsText = "\(set.reps)"
         }
     }

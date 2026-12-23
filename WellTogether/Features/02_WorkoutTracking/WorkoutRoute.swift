@@ -9,6 +9,10 @@ enum WorkoutRoute: FeatureRoute {
     case activeWorkout
     case workoutSummary(sessionID: String?)
     case workoutHistory
+    case editWorkout(sessionID: String)
+    case routines
+    case routineEditor(routineID: String?)
+    case activityLog
 
     @ViewBuilder var destination: some View {
         switch self {
@@ -18,6 +22,10 @@ enum WorkoutRoute: FeatureRoute {
         case .activeWorkout: ActiveWorkoutView()
         case .workoutSummary(let sessionID): WorkoutSummaryView(sessionID: sessionID)
         case .workoutHistory: WorkoutHistoryView()
+        case .editWorkout(let sessionID): EditWorkoutView(sessionID: sessionID)
+        case .routines: RoutinesView()
+        case .routineEditor(let routineID): RoutineEditorView(routineID: routineID)
+        case .activityLog: ActivityLogView()
         }
     }
 
@@ -29,6 +37,10 @@ enum WorkoutRoute: FeatureRoute {
             .activeWorkout,
             .workoutSummary(sessionID: "ws-1"),
             .workoutHistory,
+            .editWorkout(sessionID: "ws-1"),
+            .routines,
+            .routineEditor(routineID: nil),
+            .activityLog,
         ]
     }
 }
