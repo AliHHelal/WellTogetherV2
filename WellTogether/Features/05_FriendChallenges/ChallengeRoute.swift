@@ -5,6 +5,8 @@ import SwiftUI
 enum ChallengeRoute: FeatureRoute {
     case dashboard
     case create
+    case discover
+    case edit(challengeID: String)
     case inviteFriends(challengeID: String?)
     case details(challengeID: String)
     case leaderboard(challengeID: String)
@@ -14,6 +16,8 @@ enum ChallengeRoute: FeatureRoute {
         switch self {
         case .dashboard: ChallengesDashboardView()
         case .create: CreateChallengeView()
+        case .discover: FindChallengesView()
+        case .edit(let challengeID): CreateChallengeView(challengeID: challengeID)
         case .inviteFriends(let challengeID): InviteFriendsView(challengeID: challengeID)
         case .details(let challengeID): ChallengeDetailsView(challengeID: challengeID)
         case .leaderboard(let challengeID): ChallengeLeaderboardView(challengeID: challengeID)
@@ -25,6 +29,8 @@ enum ChallengeRoute: FeatureRoute {
         [
             .dashboard,
             .create,
+            .discover,
+            .edit(challengeID: "ch-4"),
             .inviteFriends(challengeID: "ch-1"),
             .details(challengeID: "ch-1"),
             .leaderboard(challengeID: "ch-1"),

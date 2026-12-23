@@ -1,6 +1,6 @@
 import SwiftUI
 
-// Badge Details — Feature 8 · OWNER: Ali Hussain
+// Badge Details — Feature 8 · OWNER: Hussain Ibrahim
 // Design: Figma "Badge Details" (17:4211) and "(locked)" (17:4288) · design document page 56.
 //
 // An unlocked badge with its condition, earned date and a share route.
@@ -52,6 +52,7 @@ struct BadgeDetailsView: View {
                     VStack(alignment: .leading, spacing: 6) {
                         SectionLabel("How to earn")
                         Text(badge.howToEarn).font(.body).foregroundStyle(WTColor.textPrimary)
+                        Text("Worth \(badge.points) points").wtSecondaryText()
                     }
                 }
 

@@ -83,7 +83,7 @@ enum ModerationAction: String, Codable, CaseIterable, Identifiable, Hashable {
     func explanation(contentType: String) -> String {
         switch self {
         case .removePost: return "Hides this \(contentType.lowercased()) from members. The account is not suspended."
-        case .warnUser: return "Records a warning for the author. The content stays visible and the account stays active."
+        case .warnUser: return "Sends the author a warning. The content stays visible and the account stays active."
         case .dismiss: return "Keeps the content. The report is closed as not against the guidelines."
         case .suspendAccount: return "Blocks the account for a set time. The content is not removed."
         }

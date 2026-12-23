@@ -32,10 +32,11 @@ struct ChallengeDetailsView: View {
     @Environment(SocialStore.self) private var social
     @Environment(NotificationStore.self) private var notifications
     @Environment(Router.self) private var router
+    @Environment(AppEnvironment.self) private var env
     @State private var viewModel = ChallengeDetailsViewModel()
     @State private var confirmation: Confirmation?
 
-    private enum Confirmation { case decline, endNow }
+    private enum Confirmation { case decline, endNow, leave, cancel }
 
     var body: some View {
         Group {
@@ -44,7 +45,7 @@ struct ChallengeDetailsView: View {
             } else {
                 WTScreen(title: "Challenge") {
                     EmptyStateView(systemImage: "trophy", title: "Challenge not found",
-                                   message: "It may have been declined or removed.")
+                                   message: "It may have been declined, cancelled or removed.")
                 }
             }
         }
@@ -74,14 +75,25 @@ struct ChallengeDetailsView: View {
                 participantsCard(challenge)
 
                 if challenge.status == .active && challenge.hostID == ChallengeStore.meID {
-                    LinkButton(title: "End Challenge Now", systemImage: "flag.checkered") {
-                        withAnimation(.easeOut(duration: 0.15)) { confirmation = .endNow }
+                    SectionLabel("Host tools").padding(.top, WTSpace.xs)
+                    SecondaryButton(title: "Edit Challenge", systemImage: "pencil") {
+                        router.push(.challenges(.edit(challengeID: challenge.id)))
                     }
+                    if store.dayNumber(of: challenge) > 0 {
+                        LinkButton(title: "End Challenge Now", systemImage: "flag.checkered") { ask(.endNow) }
+                    }
+                    DestructiveButton(title: "Cancel Challenge", systemImage: "trash") { ask(.cancel) }
+                } else if challenge.status == .active && isParticipant {
+                    DestructiveButton(title: "Leave Challenge", systemImage: "rectangle.portrait.and.arrow.right") { ask(.leave) }
                 }
             }
         }
         .safeAreaInset(edge: .bottom) { bottomBar(challenge) }
         .overlay { dialog(challenge) }
+    }
+
+    private func ask(_ new: Confirmation) {
+        withAnimation(.easeOut(duration: 0.15)) { confirmation = new }
     }
 
     private func headerCard(_ challenge: Challenge) -> some View {
@@ -195,6 +207,13 @@ struct ChallengeDetailsView: View {
                 DestructiveButton(title: "Decline") {
                     withAnimation(.easeOut(duration: 0.15)) { confirmation = .decline }
                 }
+            case .active where store.isJoinable(challenge.id):
+                PrimaryButton(title: "Join Challenge", systemImage: "plus") {
+                    withAnimation(.snappy) { _ = store.join(challenge.id, notifications: notifications) }
+                }
+                SecondaryButton(title: "View Leaderboard", systemImage: "list.number") {
+                    router.push(.challenges(.leaderboard(challengeID: challenge.id)))
+                }
             case .active:
                 PrimaryButton(title: "View Leaderboard", systemImage: "list.number") {
                     router.push(.challenges(.leaderboard(challengeID: challenge.id)))
@@ -239,6 +258,31 @@ struct ChallengeDetailsView: View {
                 onConfirm: {
                     confirmation = nil
                     store.finish(challenge.id, notifications: notifications)
+                    env.refreshBadges()
+                },
+                onCancel: { withAnimation(.easeOut(duration: 0.15)) { confirmation = nil } })
+        case .leave:
+            WTConfirmDialog(
+                title: "Leave this challenge?",
+                message: "Your total of \(challenge.amountText(store.myTotal(in: challenge.id))) is removed from the leaderboard. If you join again you start from 0.",
+                confirmTitle: "Leave Challenge",
+                cancelTitle: "Stay",
+                onConfirm: {
+                    confirmation = nil
+                    router.pop()
+                    store.leave(challenge.id)
+                },
+                onCancel: { withAnimation(.easeOut(duration: 0.15)) { confirmation = nil } })
+        case .cancel:
+            WTConfirmDialog(
+                title: "Cancel this challenge?",
+                message: "\(challenge.name) is deleted for everyone and no results are kept. To keep the standings, use End Challenge Now.",
+                confirmTitle: "Cancel Challenge",
+                cancelTitle: "Keep Challenge",
+                onConfirm: {
+                    confirmation = nil
+                    router.pop()
+                    store.cancel(challenge.id)
                 },
                 onCancel: { withAnimation(.easeOut(duration: 0.15)) { confirmation = nil } })
         case nil:

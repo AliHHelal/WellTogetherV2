@@ -28,6 +28,7 @@ struct UserManagementView: View {
 
     @Environment(ModerationStore.self) private var store
     @Environment(Router.self) private var router
+    @Environment(NotificationStore.self) private var notifications
     @State private var viewModel = UserManagementViewModel()
     @State private var didApplyFocus = false
 
@@ -53,9 +54,14 @@ struct UserManagementView: View {
         .overlay {
             if vm.isSuspendDialogOpen, let id = vm.suspendTargetID, let account = store.account(id: id) {
                 SuspendDialog(account: account, viewModel: viewModel) {
-                    if vm.confirmSuspend(into: store) {
+                    if vm.confirmSuspend(into: store, notifications: notifications) {
                         router.push(.admin(.moderationHistory))
                     }
+                }
+            }
+            if let id = vm.liftTargetID, let account = store.account(id: id) {
+                LiftSuspensionDialog(account: account, viewModel: viewModel) {
+                    withAnimation(.easeOut(duration: 0.15)) { vm.confirmLift(into: store, notifications: notifications) }
                 }
             }
         }
@@ -125,9 +131,14 @@ private struct AccountCard: View {
                 WTDivider()
 
                 if account.role == .member {
-                    RowActionButton(title: account.isSuspended ? "Account Suspended" : "Suspend Account",
-                                    isEnabled: viewModel.canSuspend(account)) {
-                        withAnimation(.easeOut(duration: 0.15)) { viewModel.openSuspend(for: account) }
+                    if let end = account.suspendedUntil, account.isSuspended {
+                        Text("Suspended until \(end.mediumDate)")
+                            .font(.footnote.weight(.semibold)).foregroundStyle(WTColor.error)
+                    }
+                    RowActionButton(title: account.isSuspended ? "Lift Suspension" : "Suspend Account") {
+                        withAnimation(.easeOut(duration: 0.15)) {
+                            if account.isSuspended { viewModel.openLift(for: account) } else { viewModel.openSuspend(for: account) }
+                        }
                     }
                 } else {
                     Text("Staff accounts cannot be suspended here.")
@@ -194,6 +205,47 @@ private struct SuspendDialog: View {
                 .frame(maxWidth: .infinity)
             }
             .scrollDismissesKeyboard(.interactively)
+        }
+        .transition(.opacity)
+        .accessibilityAddTraits(.isModal)
+    }
+}
+
+// MARK: - Lift suspension dialog
+
+private struct LiftSuspensionDialog: View {
+    let account: ManagedAccount
+    let viewModel: UserManagementViewModel
+    let onConfirm: () -> Void
+
+    var body: some View {
+        @Bindable var vm = viewModel
+
+        ZStack {
+            Color.black.opacity(0.55)
+                .ignoresSafeArea()
+                .onTapGesture { vm.cancelLift() }
+
+            VStack(alignment: .leading, spacing: 12) {
+                Text("Lift \(account.name)'s suspension?")
+                    .font(.system(.title2, weight: .heavy)).fontWidth(.condensed)
+                    .foregroundStyle(WTColor.textPrimary)
+                Text("They can use WellTogether again straight away. Your reason is saved to Moderation History.")
+                    .wtSecondaryText()
+                    .fixedSize(horizontal: false, vertical: true)
+                VStack(alignment: .leading, spacing: 6) {
+                    WTTextArea(title: "Reason", text: $vm.reasonText, prompt: "Why is the suspension ending early?", lines: 3...5)
+                    if let error = vm.reasonError {
+                        Text(error).font(.footnote).foregroundStyle(WTColor.error)
+                    }
+                }
+                PrimaryButton(title: "Lift Suspension", action: onConfirm).padding(.top, 4)
+                SecondaryButton(title: "Cancel") { vm.cancelLift() }
+            }
+            .padding(20)
+            .frame(maxWidth: 420)
+            .wtGlass(radius: 26)
+            .padding(.horizontal, 28)
         }
         .transition(.opacity)
         .accessibilityAddTraits(.isModal)

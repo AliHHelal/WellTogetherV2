@@ -53,6 +53,48 @@ final class ReportedContentViewModel {
     }
 }
 
+// MARK: - Messages to members
+
+/// Tells people about a decision. Notifications live on this device, so only the signed-in member ("me") gets one.
+/// The admin's private reason and the reporter's identity are never included.
+enum ModerationNotices {
+    static func reportResolved(_ report: Report, action: ModerationAction, duration: SuspensionDuration,
+                               notifications: NotificationStore) {
+        let content = report.contentType.lowercased()
+        if report.reporterID == SocialStore.meID {
+            let outcome: String
+            switch action {
+            case .removePost: outcome = "We removed the \(content) you reported."
+            case .warnUser, .suspendAccount: outcome = "We took action on the account you reported."
+            case .dismiss: outcome = "We reviewed the \(content) and it doesn't break our guidelines. You can still block the person."
+            }
+            notifications.add(AppNotification(kind: .accountNotice, title: "Your report \(report.displayID) was reviewed", body: outcome))
+        }
+        guard report.reportedUserID == SocialStore.meID else { return }
+        switch action {
+        case .removePost:
+            notifications.add(AppNotification(kind: .accountNotice, title: "Your \(content) was removed (\(report.displayID))",
+                                              body: "It broke our community guidelines: \(report.reason)."))
+        case .warnUser:
+            notifications.add(AppNotification(kind: .accountNotice, title: "Warning about your \(content) (\(report.displayID))",
+                                              body: "It was reported for: \(report.reason). Please read the community guidelines."))
+        case .suspendAccount: suspended(duration, notifications: notifications)
+        case .dismiss: break
+        }
+    }
+
+    static func suspended(_ duration: SuspensionDuration, notifications: NotificationStore) {
+        let end = Calendar.current.date(byAdding: .day, value: duration.days, to: Date()) ?? Date()
+        notifications.add(AppNotification(kind: .accountNotice, title: "Your account was suspended until \(end.mediumDate)",
+                                          body: "An admin suspended your account for \(duration.title)."))
+    }
+
+    static func reinstated(notifications: NotificationStore) {
+        notifications.add(AppNotification(kind: .accountNotice, title: "Your account is active again (\(Date().mediumDate))",
+                                          body: "An admin ended your suspension early."))
+    }
+}
+
 // MARK: - Report Details (decision form)
 
 @MainActor
@@ -119,10 +161,12 @@ final class ReportDetailsViewModel {
 
     /// Applies the decision after the admin confirmed. Returns true when the report was resolved.
     @discardableResult
-    func confirm(report: Report, into store: ModerationStore) -> Bool {
+    func confirm(report: Report, into store: ModerationStore, notifications: NotificationStore) -> Bool {
         guard let action else { return false }
         isConfirming = false
-        return store.resolve(reportID: report.id, action: action, reason: reasonText, suspension: duration)
+        guard store.resolve(reportID: report.id, action: action, reason: reasonText, suspension: duration) else { return false }
+        ModerationNotices.reportResolved(report, action: action, duration: duration, notifications: notifications)
+        return true
     }
 }
 
@@ -135,6 +179,28 @@ final class UserManagementViewModel {
 
     var search = ""
     var status: StatusFilter = .all
+
+    // Lift suspension dialog (shares `reasonText` and `showErrors` with the suspend dialog; only one is open)
+    private(set) var liftTargetID: String?
+
+    func openLift(for account: ManagedAccount) {
+        guard account.isSuspended else { return }
+        cancelSuspend()
+        liftTargetID = account.id
+    }
+
+    func cancelLift() {
+        liftTargetID = nil
+        reasonText = ""
+        showErrors = false
+    }
+
+    func confirmLift(into store: ModerationStore, notifications: NotificationStore) {
+        showErrors = true
+        guard let id = liftTargetID, store.liftSuspension(userID: id, reason: reasonText) else { return }
+        if id == SocialStore.meID { ModerationNotices.reinstated(notifications: notifications) }
+        cancelLift()
+    }
 
     // Suspend dialog
     private(set) var suspendTargetID: String?
@@ -182,7 +248,7 @@ final class UserManagementViewModel {
     var reasonError: String? {
         guard showErrors else { return nil }
         let trimmed = reasonText.trimmingCharacters(in: .whitespacesAndNewlines)
-        if trimmed.isEmpty { return "Write the reason for the suspension." }
+        if trimmed.isEmpty { return "Write the reason for your decision." }
         if trimmed.count < ModerationStore.minReasonLength {
             return "Add a little more detail (at least \(ModerationStore.minReasonLength) characters)."
         }
@@ -190,11 +256,14 @@ final class UserManagementViewModel {
     }
 
     /// Confirms the suspension. Returns true when the account was suspended (then the dialog closes).
-    func confirmSuspend(into store: ModerationStore) -> Bool {
+    func confirmSuspend(into store: ModerationStore, notifications: NotificationStore) -> Bool {
         showErrors = true
         guard let id = suspendTargetID, ModerationStore.isReasonValid(reasonText) else { return false }
         let done = store.suspend(userID: id, reason: reasonText, duration: duration)
-        if done { cancelSuspend() }
+        if done {
+            if id == SocialStore.meID { ModerationNotices.suspended(duration, notifications: notifications) }
+            cancelSuspend()
+        }
         return done
     }
 }
@@ -205,7 +274,7 @@ final class UserManagementViewModel {
 @Observable
 final class ModerationHistoryViewModel {
     enum ActionFilter: String, CaseIterable, Hashable {
-        case all = "All", removed = "Removed", warned = "Warned", dismissed = "Dismissed", suspended = "Suspended"
+        case all = "All", removed = "Removed", warned = "Warned", dismissed = "Dismissed", suspended = "Suspended", lifted = "Lifted"
     }
     enum DateFilter: String, CaseIterable, Hashable {
         case all = "All time", week = "Last 7 days", month = "Last 30 days"
@@ -247,6 +316,7 @@ final class ModerationHistoryViewModel {
                 case .warned: if !entry.action.hasPrefix("Warning") { return false }
                 case .dismissed: if !entry.action.hasPrefix("Dismissed") { return false }
                 case .suspended: if !entry.action.hasPrefix("Suspended") { return false }
+                case .lifted: if !entry.action.hasPrefix("Lifted") { return false }
                 }
                 if let cutoff, entry.date < cutoff { return false }
                 if admin != Self.allAdmins, entry.adminName != admin { return false }
