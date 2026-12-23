@@ -68,6 +68,8 @@ struct PostComment: Identifiable, Codable, Hashable {
     var authorID: String
     var text: String
     var date: Date = Date()
+    /// Set when the author changed the comment. Optional so older saved comments still load.
+    var editedAt: Date? = nil
 }
 
 /// The public numbers of a workout on a post (no notes, no private data).
@@ -95,6 +97,8 @@ struct Post: Identifiable, Codable, Hashable {
     var challengeID: String? = nil
     var sharedWorkout: SharedWorkout? = nil
     var hasImage: Bool? = nil
+    /// Set when the author changed the text (Sprint 4).
+    var editedAt: Date? = nil
 
     /// Group posts live in their group's feed only.
     var isGroupPost: Bool { audience == .group || groupID != nil }
@@ -334,6 +338,85 @@ final class SocialStore {
         extraComments[postID] = nil
         persist()
         return true
+    }
+
+    /// Deletes every post in a group (its host deleted the group).
+    func deletePosts(inGroup groupID: String) {
+        for post in posts where post.groupID == groupID { extraComments[post.id] = nil }
+        posts.removeAll { $0.groupID == groupID }
+        persist()
+    }
+
+    /// Changes the text of one of MY posts. Audience and attachments stay the same.
+    func updateOwnPost(_ postID: String, text: String) throws {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let index = posts.firstIndex(where: { $0.id == postID }) else { throw SocialError.postNotFound }
+        guard posts[index].authorID == Self.meID else { throw SocialError.notAllowed }
+        guard !trimmed.isEmpty else { throw SocialError.emptyText }
+        guard trimmed.count <= Self.maxPostLength else { throw SocialError.textTooLong(limit: Self.maxPostLength) }
+        guard trimmed != posts[index].text else { return }
+        posts[index].text = trimmed
+        posts[index].editedAt = Date()
+        persist()
+    }
+
+    /// Changes one of MY comments.
+    func updateOwnComment(_ commentID: String, on postID: String, text: String) throws {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { throw SocialError.emptyText }
+        guard trimmed.count <= Self.maxCommentLength else { throw SocialError.textTooLong(limit: Self.maxCommentLength) }
+        changeComments(on: postID) { comments in
+            guard let index = comments.firstIndex(where: { $0.id == commentID && $0.authorID == Self.meID }),
+                  comments[index].text != trimmed else { return }
+            comments[index].text = trimmed
+            comments[index].editedAt = Date()
+        }
+    }
+
+    /// Deletes one of MY comments.
+    func deleteOwnComment(_ commentID: String, on postID: String) {
+        changeComments(on: postID) { comments in
+            comments.removeAll { $0.id == commentID && $0.authorID == Self.meID }
+        }
+    }
+
+    private func changeComments(on postID: String, _ change: (inout [PostComment]) -> Void) {
+        if let index = posts.firstIndex(where: { $0.id == postID }) { change(&posts[index].comments) }
+        if var extra = extraComments[postID] {
+            change(&extra)
+            extraComments[postID] = extra
+        }
+        persist()
+    }
+
+    // MARK: Activity from other people
+
+    /// Someone liked my post: adds the like and tells me. Blocked people are ignored.
+    func receiveLike(from memberID: String, on postID: String, blocks: BlockStore, notifications: NotificationStore) {
+        guard memberID != Self.meID, !blocks.isBlocked(memberID),
+              let index = posts.firstIndex(where: { $0.id == postID && $0.authorID == Self.meID }) else { return }
+        posts[index].likeCount += 1
+        persist()
+        notifications.add(AppNotification(kind: .postActivity, title: "\(name(of: memberID)) liked your post",
+                                          body: String(posts[index].text.prefix(80)), targetID: postID))
+    }
+
+    /// Someone commented on my post: adds the comment and tells me.
+    func receiveComment(_ text: String, from memberID: String, on postID: String,
+                        blocks: BlockStore, notifications: NotificationStore) {
+        guard memberID != Self.meID, !blocks.isBlocked(memberID), post(id: postID)?.authorID == Self.meID,
+              (try? addComment(text, to: postID, authorID: memberID)) != nil else { return }
+        notifications.add(AppNotification(kind: .postActivity, title: "\(name(of: memberID)) commented on your post",
+                                          body: String(text.prefix(80)), targetID: postID))
+    }
+
+    /// Ends the friendship and any request, then hides the person everywhere. They are not told.
+    func block(_ memberID: String, in blocks: BlockStore) {
+        guard memberID != Self.meID else { return }
+        friendIDs.remove(memberID)
+        requests.removeAll { $0.memberID == memberID }
+        persist()
+        blocks.block(memberID)
     }
 
     // MARK: Saving

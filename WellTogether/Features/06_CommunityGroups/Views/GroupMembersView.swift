@@ -1,6 +1,6 @@
 import SwiftUI
 
-// Group Members — Feature 6 · OWNER: Hussain
+// Group Members — Feature 6 · OWNER: Sayed Hadi
 // Design: Figma "Group Members" (16:2673) · design document page 49.
 //
 // SPEC (design document, page 49):
@@ -23,8 +23,11 @@ struct GroupMembersView: View {
     @Environment(CommunityStore.self) private var community
     @Environment(SocialStore.self) private var social
     @Environment(ProfileStore.self) private var profile
+    @Environment(BlockStore.self) private var blocks
+    @Environment(NotificationStore.self) private var notifications
     @Environment(Router.self) private var router
     @State private var viewModel = GroupMembersViewModel()
+    @State private var memberToRemove: GroupMemberRow?
 
     var body: some View {
         Group {
@@ -36,6 +39,7 @@ struct GroupMembersView: View {
                 }
             }
         }
+        .overlay { removeDialog }
         .wtBackPill("Group Feed")
     }
 
@@ -45,10 +49,13 @@ struct GroupMembersView: View {
         let membership = community.membership(of: group.id)
         let isInside = membership == .member || membership == .host
         let rows = vm.rows(for: group, social: social, myName: profile.profile.displayName)
+            .filter { membership == .host || !blocks.isBlocked($0.id) }   // a host still manages everyone
 
         WTScreen(title: "Members") {
             VStack(alignment: .leading, spacing: WTSpace.m) {
                 GroupHeaderCard(group: group, membership: membership)
+
+                if membership == .host && group.isPrivate { requests(group) }
 
                 WTSearchField(text: $vm.search, prompt: "Search members")
 
@@ -60,7 +67,18 @@ struct GroupMembersView: View {
                         VStack(spacing: 0) {
                             ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
                                 if index > 0 { WTDivider() }
-                                memberRow(row)
+                                HStack(spacing: 4) {
+                                    memberRow(row)
+                                    if membership == .host && !row.isHost {
+                                        Button { memberToRemove = row } label: {
+                                            Image(systemName: "person.badge.minus")
+                                                .foregroundStyle(WTColor.error)
+                                                .frame(width: 44, height: 44)
+                                        }
+                                        .buttonStyle(.plain)
+                                        .accessibilityLabel("Remove \(row.name) from the group")
+                                    }
+                                }
                             }
                         }
                     }
@@ -79,6 +97,68 @@ struct GroupMembersView: View {
                     }
                 }
             }
+        }
+    }
+
+    // MARK: Host tools
+
+    @ViewBuilder
+    private func requests(_ group: CommunityGroup) -> some View {
+        let waiting = community.joinRequests(for: group.id).filter { !blocks.isBlocked($0.memberID) }
+        SectionLabel("Requests to join")
+        if waiting.isEmpty {
+            Text("No one is waiting.").wtSecondaryText()
+        }
+        ForEach(waiting) { request in
+            WTCard {
+                VStack(alignment: .leading, spacing: 12) {
+                    HStack(spacing: 12) {
+                        GroupPersonAvatar(id: request.memberID, name: social.name(of: request.memberID))
+                        VStack(alignment: .leading, spacing: 0) {
+                            Text(social.name(of: request.memberID)).font(.body.weight(.medium)).foregroundStyle(WTColor.textPrimary)
+                            Text("Asked \(request.date.relativeText)").wtSecondaryText()
+                        }
+                        Spacer(minLength: 0)
+                    }
+                    HStack(spacing: 10) {
+                        RowActionButton(title: "Approve", style: .filled) {
+                            withAnimation(.snappy) { community.answer(request, approve: true) }
+                        }
+                        RowActionButton(title: "Decline") {
+                            withAnimation(.snappy) { community.answer(request, approve: false) }
+                        }
+                    }
+                }
+            }
+        }
+        if AppConfig.showDeveloperTools {
+            LinkButton(title: "Demo: simulate a join request", systemImage: "wand.and.stars") { simulateRequest(group) }
+        }
+    }
+
+    /// Demo only: there is one member on this device, so another person's request has to be simulated.
+    private func simulateRequest(_ group: CommunityGroup) {
+        guard let person = social.directory.first(where: { member in
+            !blocks.isBlocked(member.id) && !group.memberIDs.contains(member.id)
+                && !community.joinRequests(for: group.id).contains { $0.memberID == member.id }
+        }), community.receiveJoinRequest(from: person.id, to: group.id) else { return }
+        notifications.add(AppNotification(kind: .groupActivity,
+                                          title: "\(person.displayName) wants to join \(group.name)",
+                                          body: "Open the member list to approve or decline.",
+                                          targetID: group.id))
+    }
+
+    @ViewBuilder
+    private var removeDialog: some View {
+        if let row = memberToRemove {
+            WTConfirmDialog(title: "Remove \(row.name)?",
+                            message: "They will leave the group and stop seeing its discussion. Their earlier posts stay unless you remove them.",
+                            confirmTitle: "Remove",
+                            onConfirm: {
+                                community.removeMember(row.id, from: groupID)
+                                memberToRemove = nil
+                            },
+                            onCancel: { memberToRemove = nil })
         }
     }
 

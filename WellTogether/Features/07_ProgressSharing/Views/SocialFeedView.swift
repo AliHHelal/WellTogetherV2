@@ -37,6 +37,7 @@ struct SocialFeedView: View {
     @Environment(ModerationStore.self) private var moderation
     @Environment(CommunityStore.self) private var community
     @Environment(Router.self) private var router
+    @Environment(BlockStore.self) private var blocks
     @State private var filter: FeedFilter = .all
 
     var body: some View {
@@ -89,14 +90,14 @@ struct SocialFeedView: View {
     }
 
     private var friendsSubtitle: String {
-        let pending = social.incomingRequests.count
+        let pending = social.incomingRequests.filter { !blocks.isBlocked($0.memberID) }.count
         if pending > 0 { return pending == 1 ? "1 request" : "\(pending) requests" }
         let count = social.friendIDs.count
         return count == 1 ? "1 friend" : "\(count) friends"
     }
 
     private func visiblePosts() -> [Post] {
-        let all = social.feed(isHidden: moderation.isRemoved)
+        let all = social.feed(isHidden: moderation.isRemoved).filter { !blocks.isBlocked($0.authorID) }
         switch filter {
         case .all: return all
         case .friends: return all.filter { social.friendIDs.contains($0.authorID) }
@@ -130,7 +131,7 @@ struct SocialFeedView: View {
 
     private func authorFeed(_ authorID: String) -> some View {
         let names = SocialNames(social: social, profile: profile)
-        let posts = social.feed(filterAuthorID: authorID, isHidden: moderation.isRemoved)
+        let posts = blocks.isBlocked(authorID) ? [] : social.feed(filterAuthorID: authorID, isHidden: moderation.isRemoved)
 
         return WTScreen(title: "Shared Posts", subtitle: names.name(authorID)) {
             VStack(alignment: .leading, spacing: WTSpace.m) {

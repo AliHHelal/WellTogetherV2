@@ -32,6 +32,8 @@ struct PublicProfileView: View {
     @Environment(ModerationStore.self) private var moderation
     @Environment(AppEnvironment.self) private var env
     @Environment(Router.self) private var router
+    @Environment(BlockStore.self) private var blocks
+    @State private var showBlock = false
     @State private var reportTarget: ReportTarget? = nil
     @State private var banner: SocialBanner? = nil
     @State private var showRemoveFriend = false
@@ -40,7 +42,9 @@ struct PublicProfileView: View {
 
     var body: some View {
         Group {
-            if isMe || social.member(id: userID) != nil {
+            if blocks.isBlocked(userID) {
+                blockedState
+            } else if isMe || social.member(id: userID) != nil {
                 content
             } else {
                 WTScreen(title: "Profile") {
@@ -50,6 +54,14 @@ struct PublicProfileView: View {
             }
         }
         .wtBackPill("Back")
+    }
+
+    private var blockedState: some View {
+        WTScreen(title: "Profile") {
+            EmptyStateView(systemImage: "hand.raised.fill", title: "You blocked \(social.name(of: userID))",
+                           message: "You don't see their posts, comments or requests. They are not told.")
+            SecondaryButton(title: "Unblock", systemImage: "hand.raised.slash") { blocks.unblock(userID) }
+        }
     }
 
     // MARK: Content
@@ -120,6 +132,9 @@ struct PublicProfileView: View {
                     .font(.footnote)
                     .foregroundStyle(WTColor.textSecondary)
 
+                if !isMe {
+                    DestructiveButton(title: "Block \(member.displayName)", systemImage: "hand.raised") { showBlock = true }
+                }
                 if !isMe && banner?.kind != .success {
                     DestructiveButton(title: "Report User", systemImage: "flag") {
                         banner = nil
@@ -142,6 +157,17 @@ struct PublicProfileView: View {
                                  }
                              },
                              onCancel: { withAnimation(.easeOut(duration: 0.15)) { reportTarget = nil } })
+            }
+            if showBlock {
+                WTConfirmDialog(title: "Block \(member.displayName)?",
+                                message: "You stop being friends and no longer see their posts, comments or requests. They are not told. You can unblock them from Friends.",
+                                confirmTitle: "Block",
+                                onConfirm: {
+                                    showBlock = false
+                                    social.block(userID, in: blocks)
+                                    env.refreshBadges()
+                                },
+                                onCancel: { showBlock = false })
             }
             if showRemoveFriend {
                 WTConfirmDialog(title: "Remove \(member.displayName)?",

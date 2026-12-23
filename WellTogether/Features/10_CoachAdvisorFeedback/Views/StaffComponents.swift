@@ -9,6 +9,7 @@ struct StaffMemberRow: Identifiable, Hashable {
     let name: String
     let detail: String
     let reviewDue: Bool
+    var unreadReplies: Int = 0
 }
 
 struct StaffWorkspace: View {
@@ -47,6 +48,9 @@ struct StaffWorkspace: View {
                               ? "You see training data only. Meal diaries and wellness check-ins are never shown."
                               : "You see nutrition and wellness data only. Workout sets and loads are never shown.",
                               kind: .info)
+
+                Text("A review is due when you haven't sent a member feedback for \(FeedbackStore.reviewIntervalDays) days.")
+                    .font(.footnote).foregroundStyle(WTColor.textSecondary)
 
                 WTSearchField(text: $query, prompt: "Search assigned members")
 
@@ -89,6 +93,10 @@ struct StaffWorkspace: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(row.name).font(.body.weight(.medium)).foregroundStyle(WTColor.textPrimary)
                     Text(row.detail).font(.footnote).foregroundStyle(WTColor.textSecondary)
+                    if row.unreadReplies > 0 {
+                        Text(row.unreadReplies == 1 ? "1 new reply" : "\(row.unreadReplies) new replies")
+                            .font(.footnote.weight(.semibold)).foregroundStyle(WTColor.violet)
+                    }
                 }
                 Spacer(minLength: 8)
                 if row.reviewDue {

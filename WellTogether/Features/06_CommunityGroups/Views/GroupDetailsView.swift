@@ -1,6 +1,6 @@
 import SwiftUI
 
-// Group Details — Feature 6 · OWNER: Hussain
+// Group Details — Feature 6 · OWNER: Sayed Hadi
 // Design: Figma "Group Details" (16:2136) and "(private)" (16:2230) · design document page 46.
 //
 // SPEC (design document, page 46):
@@ -28,7 +28,9 @@ struct GroupDetailsView: View {
     @Environment(NotificationStore.self) private var notifications
     @Environment(AppEnvironment.self) private var env
     @Environment(Router.self) private var router
+    @Environment(SocialStore.self) private var social
     @State private var viewModel = GroupDetailsViewModel()
+    @State private var showDeleteConfirm = false
 
     var body: some View {
         Group {
@@ -40,6 +42,7 @@ struct GroupDetailsView: View {
                 }
             }
         }
+        .overlay { deleteDialog }
         .wtBackPill("Community Discovery")
     }
 
@@ -69,7 +72,7 @@ struct GroupDetailsView: View {
                     Text(group.guidelines).font(.body).foregroundStyle(WTColor.textPrimary)
                 }
                 NavRow(systemImage: "person.2.fill", tint: WTColor.blue, title: "Members",
-                       subtitle: "View public member list") {
+                       subtitle: membersSubtitle(group)) {
                     router.push(.community(.groupMembers(groupID: group.id)))
                 }
                 if !canSeeInside {
@@ -83,10 +86,42 @@ struct GroupDetailsView: View {
                     }
                 }
 
+                if membership == .host {
+                    SectionLabel("Manage group")
+                    NavRow(systemImage: "pencil", tint: WTColor.orange, title: "Edit group",
+                           subtitle: "Name, description, privacy, guidelines") {
+                        router.push(.community(.editGroup(groupID: group.id)))
+                    }
+                    DestructiveButton(title: "Delete Group", systemImage: "trash") { showDeleteConfirm = true }
+                }
+
                 LinkButton(title: "Back to Discovery") { router.popTo(.community(.discovery)) }
             }
         }
         .safeAreaInset(edge: .bottom) { bottomBar(group, membership: membership) }
+    }
+
+    private func membersSubtitle(_ group: CommunityGroup) -> String {
+        let waiting = community.joinRequests(for: group.id).count
+        if waiting > 0 { return waiting == 1 ? "1 request to answer" : "\(waiting) requests to answer" }
+        return "View public member list"
+    }
+
+    @ViewBuilder
+    private var deleteDialog: some View {
+        if showDeleteConfirm, let group = community.group(id: groupID) {
+            WTConfirmDialog(title: "Delete this group?",
+                            message: "\(group.name), its member list and every post in it will be deleted for all \(group.memberCountText). This can't be undone.",
+                            confirmTitle: "Delete Group",
+                            onConfirm: {
+                                showDeleteConfirm = false
+                                router.popTo(.community(.discovery))
+                                community.deleteGroup(group.id)
+                                social.deletePosts(inGroup: group.id)
+                                env.refreshBadges()
+                            },
+                            onCancel: { showDeleteConfirm = false })
+        }
     }
 
     @ViewBuilder

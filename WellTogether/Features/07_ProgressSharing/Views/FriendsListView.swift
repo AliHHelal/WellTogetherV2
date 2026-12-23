@@ -26,15 +26,16 @@ struct FriendsListView: View {
     @Environment(ChallengeStore.self) private var challenges
     @Environment(AppEnvironment.self) private var env
     @Environment(Router.self) private var router
+    @Environment(BlockStore.self) private var blocks
     @State private var vm = FriendsListViewModel()
     @State private var friendToRemove: Member? = nil
 
     var body: some View {
         let friends = vm.filteredFriends(social.friends)
-        let incoming = social.incomingRequests
+        let incoming = social.incomingRequests.filter { !blocks.isBlocked($0.memberID) }
         let outgoing = social.outgoingRequests
 
-        WTScreen(title: "Friends") {
+        WTScreen(title: "Friends", subtitle: "Both people agree, then you see each other's friends-only posts.") {
             VStack(alignment: .leading, spacing: WTSpace.m) {
                 WTSearchField(text: $vm.query, prompt: "Search friends")
 
@@ -76,6 +77,11 @@ struct FriendsListView: View {
                     ForEach(friends) { friend in
                         friendRow(friend)
                     }
+                }
+
+                NavRow(systemImage: "hand.raised.fill", tint: WTColor.textSecondary, title: "Blocked members",
+                       subtitle: blocks.blockedIDs.isEmpty ? "No one is blocked" : "\(blocks.blockedIDs.count) blocked") {
+                    router.push(.social(.blockedMembers))
                 }
             }
         }

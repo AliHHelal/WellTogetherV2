@@ -9,6 +9,9 @@ enum FeedbackRoute: FeatureRoute {
     case advisorDashboard
     case memberProgress(memberID: String, context: StaffContext)
     case feedbackForm(memberID: String, context: StaffContext)
+    case sentMessage(feedbackID: String, context: StaffContext)
+    case coachPlan(memberID: String)
+    case advisorTargets(memberID: String)
 
     @ViewBuilder var destination: some View {
         switch self {
@@ -18,6 +21,9 @@ enum FeedbackRoute: FeatureRoute {
         case .advisorDashboard: AdvisorDashboardView()
         case .memberProgress(let memberID, let context): MemberProgressView(memberID: memberID, context: context)
         case .feedbackForm(let memberID, let context): FeedbackFormView(memberID: memberID, context: context)
+        case .sentMessage(let feedbackID, let context): SentFeedbackView(feedbackID: feedbackID, context: context)
+        case .coachPlan(let memberID): CoachPlanView(memberID: memberID)
+        case .advisorTargets(let memberID): AdvisorTargetsView(memberID: memberID)
         }
     }
 
@@ -32,6 +38,9 @@ enum FeedbackRoute: FeatureRoute {
             .memberProgress(memberID: SocialStore.meID, context: .advisor),
             .feedbackForm(memberID: SocialStore.meID, context: .coach),
             .feedbackForm(memberID: SocialStore.meID, context: .advisor),
+            .sentMessage(feedbackID: "fb-1", context: .coach),
+            .coachPlan(memberID: SocialStore.meID),
+            .advisorTargets(memberID: SocialStore.meID),
         ]
     }
 }

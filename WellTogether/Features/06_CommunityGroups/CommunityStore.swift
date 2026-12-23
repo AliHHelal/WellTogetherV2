@@ -3,7 +3,7 @@ import Observation
 
 // ┌──────────────────────────────────────────────────────────────────────────┐
 // │ CommunityStore — community groups.                                       │
-// │ OWNER: Hussain Ibrahim (Feature 6).                                      │
+// │ OWNER: Sayed Hadi (Feature 6).                                           │
 // │ Foundation written by Ali because the "Community Starter" and            │
 // │ "Community Voice" badges count joined groups / group posts.              │
 // │                                                                          │
@@ -23,6 +23,14 @@ struct CommunityGroup: Identifiable, Codable, Hashable {
     var isPrivate: Bool
     var hostID: String
     var memberIDs: [String]
+}
+
+/// Someone asking to join a private group. Only the group's host sees and answers it.
+struct GroupJoinRequest: Identifiable, Codable, Hashable {
+    var id: String = UUID().uuidString
+    var groupID: String
+    var memberID: String
+    var date: Date = Date()
 }
 
 /// Where the signed-in member stands with a group.
@@ -57,6 +65,11 @@ final class CommunityStore {
     /// Posts the member liked in a group feed.
     private(set) var likedPostIDs: Set<String> = []
 
+    /// Requests waiting for the signed-in member's answer (groups they host).
+    private(set) var joinRequests: [GroupJoinRequest] = []
+    /// Posts a host removed from their own group. The author keeps the post; the group no longer shows it.
+    private(set) var hostRemovedPostIDs: Set<String> = []
+
     private static let key = "community.v1"
 
     private struct Snapshot: Codable {
@@ -66,6 +79,9 @@ final class CommunityStore {
         var myPostCount: Int
         var groupPosts: [Post]
         var liked: Set<String>
+        // Optional so data saved before Sprint 4 still loads.
+        var joinRequests: [GroupJoinRequest]?
+        var hostRemoved: Set<String>?
     }
 
     init() {
@@ -76,6 +92,8 @@ final class CommunityStore {
             myPostCount = saved.myPostCount
             groupPosts = saved.groupPosts
             likedPostIDs = saved.liked
+            joinRequests = saved.joinRequests ?? []
+            hostRemovedPostIDs = saved.hostRemoved ?? []
         } else {
             groups = CommunitySeed.groups
             groupPosts = CommunitySeed.posts()
@@ -106,9 +124,9 @@ final class CommunityStore {
 
     func memberCount(of id: String) -> Int { group(id: id)?.memberIDs.count ?? 0 }
 
-    func isNameTaken(_ name: String) -> Bool {
+    func isNameTaken(_ name: String, excluding groupID: String? = nil) -> Bool {
         let wanted = name.trimmingCharacters(in: .whitespaces).lowercased()
-        return groups.contains { $0.name.lowercased() == wanted }
+        return groups.contains { $0.id != groupID && $0.name.lowercased() == wanted }
     }
 
     // MARK: Join / leave
@@ -154,6 +172,68 @@ final class CommunityStore {
         persist()
     }
 
+    // MARK: Hosting (every rule checks that the signed-in member is this group's host)
+
+    private func isHost(_ groupID: String) -> Bool { membership(of: groupID) == .host }
+
+    func joinRequests(for groupID: String) -> [GroupJoinRequest] {
+        guard isHost(groupID) else { return [] }
+        return joinRequests.filter { $0.groupID == groupID }.sorted { $0.date < $1.date }
+    }
+
+    /// Someone asks to join a private group I host. One open request per person.
+    @discardableResult
+    func receiveJoinRequest(from memberID: String, to groupID: String) -> Bool {
+        guard let group = group(id: groupID), group.isPrivate, isHost(groupID), !group.memberIDs.contains(memberID),
+              !joinRequests.contains(where: { $0.groupID == groupID && $0.memberID == memberID }) else { return false }
+        joinRequests.append(GroupJoinRequest(groupID: groupID, memberID: memberID))
+        persist()
+        return true
+    }
+
+    func answer(_ request: GroupJoinRequest, approve: Bool) {
+        guard isHost(request.groupID), joinRequests.contains(where: { $0.id == request.id }),
+              let index = groups.firstIndex(where: { $0.id == request.groupID }) else { return }
+        joinRequests.removeAll { $0.id == request.id }
+        if approve && !groups[index].memberIDs.contains(request.memberID) {
+            groups[index].memberIDs.append(request.memberID)
+        }
+        persist()
+    }
+
+    func removeMember(_ memberID: String, from groupID: String) {
+        guard isHost(groupID), memberID != Self.meID, let index = groups.firstIndex(where: { $0.id == groupID }) else { return }
+        groups[index].memberIDs.removeAll { $0 == memberID }
+        persist()
+    }
+
+    func removePost(_ postID: String, from groupID: String) {
+        guard isHost(groupID) else { return }
+        hostRemovedPostIDs.insert(postID)
+        persist()
+    }
+
+    func updateGroup(id: String, name: String, category: String, about: String, guidelines: String, isPrivate: Bool) -> CommunityGroup? {
+        guard isHost(id), let index = groups.firstIndex(where: { $0.id == id }) else { return nil }
+        groups[index].name = name
+        groups[index].category = category
+        groups[index].about = about
+        groups[index].guidelines = guidelines
+        groups[index].isPrivate = isPrivate
+        persist()
+        return groups[index]
+    }
+
+    /// Deletes the group and its discussion. Also call `social.deletePosts(inGroup:)`.
+    func deleteGroup(_ id: String) {
+        guard isHost(id) else { return }
+        groups.removeAll { $0.id == id }
+        groupPosts.removeAll { $0.groupID == id }
+        joinRequests.removeAll { $0.groupID == id }
+        joinedGroupIDs.remove(id)
+        persist()
+    }
+
     // MARK: Create
 
     /// Saves a new group with the signed-in member as host and first member.
@@ -176,7 +256,8 @@ final class CommunityStore {
     func feed(for groupID: String, socialPosts: [Post]) -> [Post] {
         var seen = Set<String>()
         var result: [Post] = []
-        for post in socialPosts + groupPosts where post.groupID == groupID && !seen.contains(post.id) {
+        for post in socialPosts + groupPosts where post.groupID == groupID && !seen.contains(post.id)
+            && !hostRemovedPostIDs.contains(post.id) {
             seen.insert(post.id)
             result.append(post)
         }
@@ -213,7 +294,8 @@ final class CommunityStore {
 
     private func persist() {
         Persistence.save(Snapshot(groups: groups, joined: joinedGroupIDs, pending: pendingGroupIDs,
-                                  myPostCount: myPostCount, groupPosts: groupPosts, liked: likedPostIDs),
+                                  myPostCount: myPostCount, groupPosts: groupPosts, liked: likedPostIDs,
+                                  joinRequests: joinRequests, hostRemoved: hostRemovedPostIDs),
                          key: Self.key)
     }
 }
