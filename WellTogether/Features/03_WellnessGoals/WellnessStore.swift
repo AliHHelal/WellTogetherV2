@@ -3,7 +3,7 @@ import Observation
 
 // ┌──────────────────────────────────────────────────────────────────────────┐
 // │ WellnessStore — goals + daily check-ins (water, sleep, mood, custom).    │
-// │ OWNER: Ali Hussain (Feature 3). Saved to UserDefaults.                   │
+// │ OWNER: Amjad Hussain (Feature 3). Saved to UserDefaults.                 │
 // │                                                                          │
 // │ Read by: Home, Progress Analytics, Achievement Badges, and (later) the   │
 // │ advisor's Member Progress screen — advisors may see check-ins.           │
@@ -41,16 +41,18 @@ final class WellnessStore {
     var customGoals: [WellnessGoal] { goals.filter { !$0.category.hasFixedUnit } }
     var customGoalCount: Int { goals.filter { !$0.isBuiltIn }.count }
 
-    /// Goals whose start date has arrived.
+    /// Goals whose start date has arrived and that are not paused.
     var activeGoals: [WellnessGoal] {
         let today = Date().startOfDay
-        return goals.filter { $0.startDate.startOfDay <= today }
+        return goals.filter { $0.startDate.startOfDay <= today && !$0.isPaused }
     }
+
+    var pausedGoals: [WellnessGoal] { goals.filter(\.isPaused) }
 
     /// Goals created with a start date in the future.
     var upcomingGoals: [WellnessGoal] {
         let today = Date().startOfDay
-        return goals.filter { $0.startDate.startOfDay > today }
+        return goals.filter { $0.startDate.startOfDay > today && !$0.isPaused }
     }
 
     // MARK: Today
@@ -99,13 +101,13 @@ final class WellnessStore {
         goal.dailyTarget > 0 && value(for: goal, on: date) >= goal.dailyTarget
     }
 
-    /// Newest first. Only days on/after the goal's start date.
+    /// Newest first. Only days on/after the goal's start date, without paused days.
     func history(for goal: WellnessGoal, days: Int) -> [GoalDayRecord] {
         let today = Date().startOfDay
         let start = goal.startDate.startOfDay
         return (0..<max(days, 0)).compactMap { offset -> GoalDayRecord? in
             let day = today.daysAgo(offset)
-            guard day >= start else { return nil }
+            guard day >= start, !goal.wasPaused(on: day) else { return nil }
             let amount = value(for: goal, on: day)
             return GoalDayRecord(date: day, value: amount, met: goal.dailyTarget > 0 && amount >= goal.dailyTarget)
         }
@@ -115,6 +117,28 @@ final class WellnessStore {
     func weeklyConsistency(for goal: WellnessGoal) -> (met: Int, days: Int) {
         let week = history(for: goal, days: 7)
         return (week.filter { $0.met }.count, week.count)
+    }
+
+    /// Days in a row this goal was met. Today only counts once it is met, and paused days are skipped.
+    func currentStreak(for goal: WellnessGoal) -> Int {
+        var streak = 0
+        for (index, record) in history(for: goal, days: 365).enumerated() {
+            if record.met { streak += 1; continue }
+            if index == 0 && record.date.isSameDay(as: Date()) { continue }   // today isn't over yet
+            break
+        }
+        return streak
+    }
+
+    /// The longest run of met days in the last year.
+    func bestStreak(for goal: WellnessGoal) -> Int {
+        var best = 0
+        var run = 0
+        for record in history(for: goal, days: 365) {
+            run = record.met ? run + 1 : 0
+            best = max(best, run)
+        }
+        return best
     }
 
     // MARK: Badge inputs
@@ -159,7 +183,38 @@ final class WellnessStore {
         guard let index = goals.firstIndex(where: { $0.id == goal.id }) else { return }
         goals[index] = goal
         persist()
-        ReminderScheduler.sync(goal: goal)
+        syncReminder(for: goal)
+    }
+
+    /// Pausing hides the goal from today's targets and turns its reminder off until it is resumed.
+    func setPaused(_ paused: Bool, goalID: String) {
+        guard let index = goals.firstIndex(where: { $0.id == goalID }), goals[index].isPaused != paused else { return }
+        if paused {
+            goals[index].pausedSince = Date()
+        } else if let since = goals[index].pausedSince {
+            goals[index].pastPauses = (goals[index].pastPauses ?? []) + [DateInterval(start: min(since, Date()), end: Date())]
+            goals[index].pausedSince = nil
+        }
+        persist()
+        syncReminder(for: goals[index])
+    }
+
+    /// Deletes a goal the member created. Water and Sleep can only be paused.
+    @discardableResult
+    func deleteGoal(id: String) -> Bool {
+        guard let goal = goal(id: id), !goal.isBuiltIn else { return false }
+        goals.removeAll { $0.id == id }
+        persist()
+        var silent = goal
+        silent.reminderEnabled = false
+        ReminderScheduler.sync(goal: silent)
+        return true
+    }
+
+    private func syncReminder(for goal: WellnessGoal) {
+        var copy = goal
+        copy.reminderEnabled = goal.reminderEnabled && !goal.isPaused
+        ReminderScheduler.sync(goal: copy)
     }
 
     private func persist() {

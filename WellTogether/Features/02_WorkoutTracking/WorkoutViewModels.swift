@@ -8,6 +8,7 @@ final class ExerciseLibraryViewModel {
     var selectedMuscleGroup: MuscleGroup? = nil
     var selectedEquipment: Equipment? = nil
     var selectedIDs: Set<String> = []
+    var showReplaceConfirm = false
     private var loadedPreselection = false
 
     func loadPreselectionIfNeeded(from store: WorkoutStore) {
@@ -213,6 +214,15 @@ final class ActiveWorkoutViewModel {
         router.push(.workout(.workoutSummary(sessionID: nil)))
     }
 
+    /// Keeps the entered sets when the member leaves the screen, so they can resume from the dashboard.
+    /// Does nothing after the workout was saved or discarded (there is no draft any more).
+    func keepProgress(in store: WorkoutStore) {
+        guard var draft = store.draftSession, draft.id == loadedDraftID else { return }
+        draft.exercises = exercises
+        draft.durationMinutes = max(1, (elapsedSeconds + 59) / 60)
+        store.updateDraft(draft)
+    }
+
     func discardAndExit(store: WorkoutStore, router: Router) {
         store.clearDraft()
         router.popToRoot()
@@ -233,7 +243,9 @@ final class WorkoutSummaryViewModel {
         guard savedSessionID == nil else { return }
         var updated = session
         updated.note = noteText.trimmingCharacters(in: .whitespacesAndNewlines)
+        let scheduledID = store.draftScheduledID   // `save` clears it
         store.save(updated)
+        if let scheduledID { env.plans.markCompleted(scheduledID: scheduledID, sessionID: updated.id) }
         env.refreshBadges()
         savedSessionID = updated.id
     }

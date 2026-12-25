@@ -1,6 +1,6 @@
 import SwiftUI
 
-// Goals Dashboard — Feature 3 · OWNER: Ali Hussain
+// Goals Dashboard — Feature 3 · OWNER: Amjad Hussain
 // Design: Figma "Goals Dashboard" (14:642) · design document page 30.
 //
 // Daily wellness targets with measurable progress and an entry to the daily check-in.
@@ -21,6 +21,18 @@ struct GoalsDashboardView: View {
                 }
 
                 moodCard
+
+                if !wellness.pausedGoals.isEmpty {
+                    VStack(alignment: .leading, spacing: WTSpace.s) {
+                        SectionLabel("Paused").padding(.top, WTSpace.s)
+                        ForEach(wellness.pausedGoals) { goal in
+                            NavRow(systemImage: "pause.fill", tint: WTColor.textSecondary, title: goal.name,
+                                   subtitle: "Open to resume") {
+                                router.push(.wellness(.goalProgress(goalID: goal.id)))
+                            }
+                        }
+                    }
+                }
 
                 if !wellness.upcomingGoals.isEmpty {
                     VStack(alignment: .leading, spacing: WTSpace.s) {
@@ -66,14 +78,19 @@ struct GoalsDashboardView: View {
             HStack(spacing: 12) {
                 IconTile(systemName: "face.smiling", tint: WTColor.blue)
                 VStack(alignment: .leading, spacing: 0) {
-                    Text("Mood").font(.body.weight(.medium)).foregroundStyle(WTColor.textPrimary)
+                    Text("Mood check-in").font(.body.weight(.medium)).foregroundStyle(WTColor.textPrimary)
                     if let latest = wellness.latestMood {
                         Text("Latest: \(latest.mood.title) (self-reported)").wtSecondaryText()
                     } else {
                         Text("No mood logged yet").wtSecondaryText()
                     }
+                    Text("Target: log how you feel once a day").font(.footnote).foregroundStyle(WTColor.textMuted)
                 }
                 Spacer(minLength: 0)
+                if wellness.todayCheckIn?.mood != nil {
+                    Image(systemName: "checkmark").font(.headline).foregroundStyle(WTColor.success)
+                        .accessibilityLabel("Logged today")
+                }
             }
         }
         .accessibilityElement(children: .combine)
@@ -93,6 +110,7 @@ private struct GoalSummaryCard: View {
         let value = wellness.value(for: goal, on: Date())
         let fraction = wellness.fraction(for: goal, on: Date())
         let met = wellness.isMet(goal, on: Date())
+        let streak = hasStarted ? wellness.currentStreak(for: goal) : 0
 
         Button {
             router.push(.wellness(.goalProgress(goalID: goal.id)))
@@ -107,6 +125,9 @@ private struct GoalSummaryCard: View {
                                  ? goal.progressText(value: value, settings: settings)
                                  : "Starts \(goal.startDate.shortDay) · target \(goal.targetText(settings: settings))")
                                 .wtSecondaryText()
+                            if streak > 1 {
+                                Text("\(streak)-day streak").font(.footnote.weight(.semibold)).foregroundStyle(WTColor.limeText)
+                            }
                         }
                         Spacer(minLength: 8)
                         if hasStarted {

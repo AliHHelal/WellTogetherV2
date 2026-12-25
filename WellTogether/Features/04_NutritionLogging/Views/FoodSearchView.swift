@@ -19,41 +19,20 @@ struct FoodSearchView: View {
     @State private var vm = FoodSearchViewModel()
 
     private var results: [Food] { vm.filteredFoods(from: nutrition) }
-    private var recent: [Food] { nutrition.recentFoods() }
 
     var body: some View {
         WTScreen(title: "Food Search", subtitle: "Choose a food to log") {
             WTSearchField(text: $vm.searchText, prompt: "Search foods")
-
-            if vm.searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !recent.isEmpty {
-                VStack(alignment: .leading, spacing: WTSpace.s) {
-                    SectionLabel("Recent Foods")
-                    ForEach(recent) { food in
-                        NavRow(
-                            systemImage: "clock.fill",
-                            tint: WTColor.blue,
-                            title: food.name,
-                            subtitle: "\(food.servingDescription) · \(Format.number(food.calories)) kcal"
-                        ) {
-                            router.push(.nutrition(.addFood(foodID: food.id, entryID: nil)))
-                        }
-                    }
-                }
-            }
+            FilterChips(options: FoodSearchViewModel.Tab.allCases, selection: $vm.tab) { $0.rawValue }
 
             VStack(alignment: .leading, spacing: WTSpace.s) {
-                SectionLabel("All Foods")
                 if results.isEmpty {
-                    EmptyStateView(
-                        systemImage: "magnifyingglass",
-                        title: "No foods found",
-                        message: "Try a different search term."
-                    )
+                    EmptyStateView(systemImage: "magnifyingglass", title: vm.emptyText.title, message: vm.emptyText.message)
                 } else {
                     ForEach(results) { food in
                         NavRow(
-                            systemImage: "fork.knife",
-                            tint: WTColor.orange,
+                            systemImage: nutrition.isSaved(food.id) ? "star.fill" : "fork.knife",
+                            tint: nutrition.isCustom(food.id) ? WTColor.blue : WTColor.orange,
                             title: food.name,
                             subtitle: "\(food.servingDescription) · P \(Format.number(food.protein))g · C \(Format.number(food.carbs))g · F \(Format.number(food.fat))g",
                             badge: "\(Format.number(food.calories)) kcal"
@@ -61,6 +40,17 @@ struct FoodSearchView: View {
                             router.push(.nutrition(.addFood(foodID: food.id, entryID: nil)))
                         }
                     }
+                }
+            }
+
+            Text("Built-in values are typical estimates for one serving. For exact numbers, create the food from its label.")
+                .font(.footnote)
+                .foregroundStyle(WTColor.textMuted)
+        }
+        .safeAreaInset(edge: .bottom) {
+            WTBottomBar {
+                SecondaryButton(title: "Create My Own Food", systemImage: "plus") {
+                    router.push(.nutrition(.customFood))
                 }
             }
         }

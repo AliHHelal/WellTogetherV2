@@ -68,6 +68,19 @@ struct WorkoutSession: Identifiable, Codable, Hashable {
     var volumeKg: Double { completedSets.reduce(0) { $0 + Double($1.reps) * $1.loadKg } }
 }
 
+extension WorkoutSet {
+    func beats(_ other: WorkoutSet) -> Bool {
+        loadKg == other.loadKg ? reps > other.reps : loadKg > other.loadKg
+    }
+}
+
+struct BestLift: Identifiable, Hashable {
+    let exerciseID: String
+    let set: WorkoutSet
+    let date: Date
+    var id: String { exerciseID }
+}
+
 @Observable
 final class WorkoutStore {
     private static let storageKey = "workout.sessions"
@@ -78,6 +91,9 @@ final class WorkoutStore {
     /// Set by Recommendations → "Use This Workout". The Exercise Library shows these as ticked
     /// when it opens, then calls `clearPreselection()`.
     var preselectedExerciseIDs: [String] = []
+
+    /// The planned workout (`PlanStore.schedule`) the draft was started from, if any.
+    private(set) var draftScheduledID: String?
 
     /// In-progress or pending-review workout session (never added to `sessions` until `save(_:)`).
     var draftSession: WorkoutSession?
@@ -117,6 +133,20 @@ final class WorkoutStore {
             durationMinutes: 0,
             exercises: logged
         )
+        draftScheduledID = nil
+        clearPreselection()
+    }
+
+    /// Starts a draft from a saved routine. Every set starts unticked.
+    func startDraft(routine: WorkoutRoutine, scheduledID: String?) {
+        let logged = routine.exercises.filter { exercise(id: $0.exerciseID) != nil }.map { item in
+            LoggedExercise(exerciseID: item.exerciseID, sets: (0..<max(item.sets, 1)).map { _ in
+                WorkoutSet(loadKg: item.loadKg, reps: item.reps, completed: false)
+            })
+        }
+        draftSession = WorkoutSession(id: UUID().uuidString, name: routine.name, date: Date(),
+                                      durationMinutes: 0, exercises: logged)
+        draftScheduledID = scheduledID
         clearPreselection()
     }
 
@@ -147,6 +177,7 @@ final class WorkoutStore {
 
     func clearDraft() {
         draftSession = nil
+        draftScheduledID = nil
     }
 
     /// Saves a finished session (once). Call `env.refreshBadges()` afterwards.
@@ -158,8 +189,49 @@ final class WorkoutStore {
         }
         if draftSession?.id == session.id {
             draftSession = nil
+            draftScheduledID = nil
         }
         Persistence.save(sessions, key: Self.storageKey)
+    }
+
+    /// Deletes a saved session for good. Ask first, and call `plans.sessionDeleted(id)` afterwards.
+    func delete(id: String) {
+        sessions.removeAll { $0.id == id }
+        Persistence.save(sessions, key: Self.storageKey)
+    }
+
+    // MARK: Best lifts
+
+    /// The heaviest completed set of an exercise. The same load is decided by repetitions, so
+    /// bodyweight exercises (0 kg) rank by repetitions.
+    func bestLift(exerciseID: String, before date: Date = .distantFuture, excluding sessionID: String? = nil) -> BestLift? {
+        var best: BestLift?
+        for session in sessions where session.id != sessionID && session.date < date {
+            for logged in session.exercises where logged.exerciseID == exerciseID {
+                for set in logged.sets where set.completed {
+                    if best == nil || set.beats(best!.set) {
+                        best = BestLift(exerciseID: exerciseID, set: set, date: session.date)
+                    }
+                }
+            }
+        }
+        return best
+    }
+
+    /// Best lift of every exercise done so far, most recent first.
+    var bestLifts: [BestLift] {
+        let ids = Set(sessions.flatMap { $0.exercises.map(\.exerciseID) })
+        return ids.compactMap { bestLift(exerciseID: $0) }
+            .sorted { $0.date == $1.date ? $0.exerciseID < $1.exerciseID : $0.date > $1.date }
+    }
+
+    /// Exercises in this session that beat every earlier session. A first attempt is not a record.
+    func newBestExerciseIDs(in session: WorkoutSession) -> [String] {
+        session.exercises.compactMap { logged in
+            guard let previous = bestLift(exerciseID: logged.exerciseID, before: session.date, excluding: session.id),
+                  logged.sets.contains(where: { $0.completed && $0.beats(previous.set) }) else { return nil }
+            return logged.exerciseID
+        }
     }
 
     func clearPreselection() { preselectedExerciseIDs = [] }

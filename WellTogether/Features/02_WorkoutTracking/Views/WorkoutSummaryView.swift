@@ -26,7 +26,10 @@ struct WorkoutSummaryView: View {
     @Environment(SettingsStore.self) private var settings
     @Environment(AppEnvironment.self) private var env
     @Environment(Router.self) private var router
+    @Environment(PlanStore.self) private var plans
     @State private var vm = WorkoutSummaryViewModel()
+    @State private var showDeleteConfirm = false
+    @State private var savedRoutineName: String?
 
     private var savedSession: WorkoutSession? {
         guard let sessionID else { return nil }
@@ -51,6 +54,18 @@ struct WorkoutSummaryView: View {
                 if isAlreadySaved {
                     InlineMessage(
                         text: "This workout is saved in your history and counts toward your weekly target.",
+                        kind: .success
+                    )
+                }
+
+                if let savedRoutineName {
+                    InlineMessage(text: "\(savedRoutineName) is saved in Routines.", kind: .success)
+                }
+
+                let newBests = workouts.newBestExerciseIDs(in: session)
+                if !newBests.isEmpty {
+                    InlineMessage(
+                        text: "New best: " + newBests.compactMap { workouts.exercise(id: $0)?.name }.joined(separator: ", "),
                         kind: .success
                     )
                 }
@@ -96,6 +111,20 @@ struct WorkoutSummaryView: View {
                                 .foregroundStyle(WTColor.textPrimary)
                         }
                     }
+
+                    VStack(spacing: WTSpace.s) {
+                        NavRow(systemImage: "pencil", tint: WTColor.blue, title: "Edit workout",
+                               subtitle: "Fix sets, date or duration") {
+                            router.push(.workout(.editWorkout(sessionID: session.id)))
+                        }
+                        NavRow(systemImage: "list.bullet.clipboard.fill", tint: WTColor.orange, title: "Save as routine",
+                               subtitle: "Reuse these exercises next time") {
+                            let routine = WorkoutRoutine(session: session)
+                            if plans.saveRoutine(routine) { savedRoutineName = routine.name }
+                        }
+                        .disabled(savedRoutineName != nil)
+                        DestructiveButton(title: "Delete Workout", systemImage: "trash") { showDeleteConfirm = true }
+                    }
                 } else {
                     WTTextArea(
                         title: "Session Note (optional)",
@@ -131,6 +160,20 @@ struct WorkoutSummaryView: View {
                         }
                     }
                 }
+            }
+        }
+        .overlay {
+            if showDeleteConfirm, let session = activeSession {
+                WTConfirmDialog(title: "Delete workout?",
+                                message: "\(session.name) from \(session.date.mediumDate) will be removed from your history. This can't be undone. Badges you already earned stay.",
+                                confirmTitle: "Delete",
+                                onConfirm: {
+                                    showDeleteConfirm = false
+                                    workouts.delete(id: session.id)
+                                    plans.sessionDeleted(session.id)
+                                    if sessionID == nil { router.popToRoot() } else { router.pop() }
+                                },
+                                onCancel: { showDeleteConfirm = false })
             }
         }
         .wtBackPill(sessionID == nil ? "Active Workout" : "Workout")

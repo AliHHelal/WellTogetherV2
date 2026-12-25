@@ -116,9 +116,21 @@ struct ExerciseLibraryView: View {
                     }
                 } else {
                     PrimaryButton(title: "Use Selected Exercises (\(vm.selectedIDs.count))", systemImage: "play.fill") {
-                        vm.startWorkout(into: workouts, router: router)
+                        if workouts.draftSession == nil {
+                            vm.startWorkout(into: workouts, router: router)
+                        } else {
+                            vm.showReplaceConfirm = true
+                        }
                     }
                 }
+            }
+        }
+        .overlay {
+            if vm.showReplaceConfirm {
+                ReplaceWorkoutDialog(onConfirm: {
+                    vm.showReplaceConfirm = false
+                    vm.startWorkout(into: workouts, router: router)
+                }, onCancel: { vm.showReplaceConfirm = false })
             }
         }
         .wtBackPill("Workout")
