@@ -96,7 +96,7 @@ Adding a screen: add a `case` to **your** `*Route.swift`, show the view in its `
 | **View** | layout, binds to fields, calls methods | `CreateGoalView` |
 | **ViewModel** (`@Observable`, `@MainActor`) | form state, validation, "build the thing to save" | `CreateGoalViewModel` |
 | **Store** (`@Observable`) | the data + its rules; read by many screens | `WellnessStore` |
-| **Repository** | talks to Firestore (added per feature, see `docs/ARCHITECTURE.md`) | *(coming)* |
+| **CloudSync** | keeps the store and Firestore in step (see `docs/ARCHITECTURE.md`) | `ChallengeCloudSync` |
 
 Rules of thumb:
 * A view should not parse text, validate, or compute totals — put that in a view model or the store.
@@ -117,6 +117,7 @@ Rules of thumb:
 
 ### 5. Things other features expect from you
 
+* After something worked and the screen closes: `router.confirm("Goal saved")`.
 * After saving something that can unlock a badge (workout, post, joining a group, meal…) call `env.refreshBadges()`
   (`@Environment(AppEnvironment.self) private var env`).
 * To notify a member: `notifications.add(AppNotification(kind: .challengeUpdate, title: "…", body: "…", targetID: id))`.
@@ -126,7 +127,7 @@ Rules of thumb:
 
 ### 6. Test data
 
-First launch seeds realistic demo data (see each `*Store.swift`). **Profile → Settings → Developer menu** can switch
+Online: `npm run seed-demo` (see `docs/BACKEND_SETUP.md`). In demo mode the first launch fills the app with sample data and **Profile → Settings → Developer menu** can switch
 role (member / coach / advisor / admin), jump to any screen, and "Reset local data".
 
 ## Working in git

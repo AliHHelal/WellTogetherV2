@@ -42,32 +42,52 @@ All tests must pass before deploying. (The first run downloads the emulator jar.
 # terminal 1 — leave running (Emulator UI: http://127.0.0.1:4000)
 npm run emulators
 
-# terminal 2 — seed the catalogues into the EMULATOR
+# terminal 2 — demo accounts and sample data in the EMULATOR
 $env:FIRESTORE_EMULATOR_HOST="127.0.0.1:8085"
 $env:FIREBASE_AUTH_EMULATOR_HOST="127.0.0.1:9099"
-npm run seed
+$env:DEMO_PASSWORD="<choose one>"
+npm run seed-demo
 ```
-In Xcode: *Product → Scheme → Edit Scheme → Run → Arguments → Environment Variables* add
-`WT_USE_EMULATOR = 1` (and `WT_DATA_SOURCE = firestore` once a feature has been wired).
-Without these the app uses the in-app demo data and never touches your real project.
+In Xcode: *Product → Scheme → Edit Scheme → Run → Arguments → Environment Variables*, tick `WT_USE_EMULATOR = 1`.
+Tick `WT_DATA_SOURCE = demo` to use the sample data on the device instead of Firebase.
 
-## 6. Admin tasks on the REAL project (you run these yourself)
+## 6. Roles and demo data on the REAL project (you run these yourself)
 
 The Admin SDK needs credentials that stay on your machine. **Pick one** (never commit either):
 
-* **Your Google login (no key file):** install the gcloud CLI, then `gcloud auth application-default login`.
 * **Service-account key:** Firebase console → ⚙ Project settings → Service accounts → *Generate new private key*.
   Save it as `backend/secrets/serviceAccount.json` (that folder is git-ignored), then
-  `$env:GOOGLE_APPLICATION_CREDENTIALS="$PWD\secrets\serviceAccount.json"`.
+  `$env:GOOGLE_APPLICATION_CREDENTIALS="$PWD\secrets\serviceAccount.json"`. Delete the key after the demo.
+* **Your Google login (no key file):** install the gcloud CLI, then `gcloud auth application-default login`.
+
+Each script asks you to type the project id before it changes anything.
 
 ```powershell
-npm run seed                                          # exercise + food catalogues (asks you to type the project id)
-node scripts/set-role.mjs you@example.com admin       # the account must have signed up in the app first
+$env:DEMO_PASSWORD="<choose one>"                     # at least 8 characters, with a letter and a number
+npm run seed-demo                                     # 7 demo accounts (all roles) with a week of data; safe to run again
+```
+Run `seed-demo` again on the morning of the demo: it moves the dates to the current week and reopens the sample report.
+
+For your own accounts (log in to the app once first):
+
+```powershell
+node scripts/set-role.mjs you@example.com admin
 node scripts/set-role.mjs coach@example.com fitnessCoach
 node scripts/set-role.mjs adviser@example.com advisor
-node scripts/assign-staff.mjs coach@example.com member@example.com   # lets that coach see that member's workouts
+node scripts/assign-staff.mjs coach@example.com member@example.com   # that coach now sees that member's training
 ```
 Roles are Auth *custom claims*. A user sees a new role after signing out and in again.
+
+## 6b. Food search key (Cloudflare Worker)
+
+The food database needs a free key from https://fdc.nal.usda.gov/api-key-signup. It is stored only in our Worker, never in the app.
+
+```powershell
+cd ai-proxy
+npx wrangler secret put FDC_API_KEY
+npx wrangler deploy
+```
+The exercise library (wger.de) needs no key.
 
 ## 7. Cloudinary upload preset (you, in the Cloudinary console)
 
@@ -76,12 +96,12 @@ Settings → Upload → Upload presets → **WellTogether** → set exactly:
 | Setting | Value | Why |
 |---|---|---|
 | Signing mode | **Unsigned** | no API secret in the app |
-| Folder (asset folder) | `welltogether/avatars` | keeps uploads in one place |
+| Folder (asset folder) | `welltogether` | keeps uploads in one place |
 | Allowed formats | `jpg` | the app always converts to JPEG; blocks PNG/SVG/PDF/etc. |
-| Incoming transformation | `c_fill,g_auto,w_512,h_512/q_auto` | square avatar, max 512 px, compressed — caps storage |
+| Incoming transformation | `c_limit,w_1024,h_1024/q_auto` | at most 1024 px, whole picture kept (posts are not square), compressed |
 | Unique filename | on | no name collisions |
 | Overwrite | off | unsigned uploads cannot overwrite anyway |
-| Tags | `welltogether-avatar` | find/clean up app uploads quickly |
+| Tags | `welltogether` | find/clean up app uploads quickly |
 | Eager transformations, auto-tagging, moderation | none | each one spends your 25 monthly credits |
 
 Also recommended: Settings → Security → turn on **Strict transformations** so nobody can generate arbitrary transformed

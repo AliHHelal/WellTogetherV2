@@ -23,6 +23,13 @@ struct Member: Identifiable, Codable, Hashable {
     let id: String
     var displayName: String
     var bio: String
+    var username: String? = nil
+    var avatarURL: URL? = nil
+    var avatarSymbol: String? = nil
+    /// Badge ids this person shows publicly. nil = demo data (`SocialSeed.publicBadges`).
+    var badges: [String]? = nil
+    /// A private account is not suggested to others and can't be found by searching.
+    var isPrivate = false
 }
 
 enum FriendStatus: Hashable {

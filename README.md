@@ -9,23 +9,24 @@ earn badges, and stay motivated with friends. Built with **SwiftUI** for the IT8
 | Platform | iOS / iPadOS **26+**, iPhone and iPad (adaptive), light and dark mode |
 | Language / UI | Swift 5 mode, SwiftUI, `@Observable`, `NavigationStack` |
 | Architecture | **MVVM** (View → ViewModel → Store / Repository) |
-| Backend | Firebase **Spark (free)** — Auth + Firestore · Cloudinary **free** for profile photos |
+| Backend | Firebase **Spark (free)**: Authentication + Firestore · Cloudinary **free** for photos |
+| Online services | wger (exercises) · USDA FoodData Central (foods) · OpenRouter free models (AI), the last two through our own free Cloudflare Worker |
 | Cost | **0** — no Blaze plan, no Cloud Functions, no signed uploads, no paid services |
 | Tools | Xcode 26.2 or newer (campus Macs: Xcode 27) |
 
-## Run it (2 minutes, no accounts needed)
+## Run it
 
 1. Clone the repo on a Mac and open **`WellTogether.xcodeproj`**.
 2. Wait for Xcode to resolve the Swift package (Firebase). It needs internet the first time.
 3. Select the **WellTogether** scheme and an **iPhone** or **iPad** simulator (iOS 26+), then press **Run** (⌘R).
 4. First time only: **WellTogether target → Signing & Capabilities → Team** — choose your personal team (needed to build for a real device; the Simulator doesn't need it).
 
-Without any config files the app runs in **demo mode** on realistic built-in test data, so every screen works immediately.
-Sign up or log in with a demo account; you stay logged in until you log out. Set `AppConfig.bypassAuth` to `true` to skip sign-in while you work. **Settings → Developer tools** switches between
-member / coach / advisor / admin, jumps to any screen, and resets the demo data.
+5. **Online (the real app):** put the group's `GoogleService-Info.plist` and `Cloudinary.plist` in `WellTogether/Config/`. They are
+   shared privately and never committed. Data is then saved in Firebase and shared between devices.
 
-Demo accounts: `member@`, `coach@`, `advisor@`, `admin@` `welltogether.app`,
-password `welltogether`.
+Without those two files the app still builds and runs in **demo mode**: sample data on the device, nothing is sent anywhere.
+Demo mode accounts: `member@`, `coach@`, `advisor@`, `admin@` `welltogether.app`, password `welltogether`.
+**Settings → Developer tools** (demo mode only) switches role, jumps to any screen and resets the sample data.
 
 ## Features
 
@@ -40,7 +41,7 @@ password `welltogether`.
 | Challenges & badges | 5, 8 | Hussain |
 | Admin moderation | 11 | Hussain |
 
-All screens from Sprints 1 to 3 are built. Sprint 4 merges the 12 features into these 8 and extends them.
+Additional features: an online exercise library, an online food database, photos in posts and groups, and an AI wellness assistant.
 
 See [`docs/TEAM_GUIDE.md`](docs/TEAM_GUIDE.md).
 
@@ -49,10 +50,10 @@ See [`docs/TEAM_GUIDE.md`](docs/TEAM_GUIDE.md).
 ```
 WellTogether/
   App/          @main app, splash, AppEnvironment (all stores), BackendConfig, AppConfig
-  Core/         Theme · Components · Navigation (Router, Route) · Models · Services
+  Core/         Theme · Components · Navigation (Router, Route) · Models · Services · Cloud (Firebase)
   Features/     01…12, each with Views/, a *Route.swift, a store and (where needed) ViewModels
   Assets.xcassets   app icon, accent colour, launch logo
-backend/        Firestore rules + tests, seed scripts, admin scripts (Node, free tools only)
+backend/        Firestore rules + tests, admin and demo data scripts, ai-proxy/ (Cloudflare Worker)
 docs/           ARCHITECTURE.md · BACKEND_SETUP.md · TEAM_GUIDE.md
 tools/          make_xcodeproj.py (regenerates the .xcodeproj if it ever gets corrupted)
 config-examples/  templates for the two local config files (the real ones are git-ignored)
@@ -64,28 +65,24 @@ Views only lay things out. Form logic and validation live in `@Observable @MainA
 (e.g. `CreateGoalViewModel`, `EditProfileViewModel`, `AvatarUploadViewModel`). Data lives in `@Observable` **stores**
 (`WellnessStore`, `ProfileStore` …) created once in `AppEnvironment` and read through `@Environment`. Navigation is a single
 `Router` with one stack per tab and one `Route` enum, so any screen can open any other without importing it.
-Stores persist to `UserDefaults` in demo mode; with Firebase turned on they sit behind repository protocols
-(`docs/ARCHITECTURE.md`). The app is dark-first (charcoal, hot orange for actions, volt lime for progress) and fully
+Online, one `…CloudSync` class per feature keeps its stores and Firestore in step, so screens never talk to Firebase
+(`docs/ARCHITECTURE.md`). `UserDefaults` holds only preferences and unfinished drafts. The app is dark-first (charcoal, hot orange for actions, volt lime for progress) and fully
 supports light mode and iPad (content is centred at a readable width, grids adapt).
 
-## Optional: use the real backend (Firebase + Cloudinary)
+## Setting up the backend (once, by the owner)
 
-Not needed to run or demo the app. Follow [`docs/BACKEND_SETUP.md`](docs/BACKEND_SETUP.md):
-
-1. Create a free Firebase project (Spark plan), enable Email/Password, deploy `backend/firestore.rules`.
-2. Copy `config-examples/GoogleService-Info.plist.example` → `WellTogether/Config/GoogleService-Info.plist` and fill in your values.
-3. Copy `config-examples/Cloudinary.plist.example` → `WellTogether/Config/Cloudinary.plist` (cloud name + **unsigned** preset name only).
-4. In the scheme's environment variables, tick `WT_DATA_SOURCE = firestore` (and `WT_USE_EMULATOR = 1` to use the local Emulator Suite).
+Follow [`docs/BACKEND_SETUP.md`](docs/BACKEND_SETUP.md): Firebase login and database, security rules, Cloudinary preset, the food
+search key, roles and demo data.
 
 **Never commit** those two plists, service-account JSON, or any API secret — `.gitignore` blocks them and the app never needs a secret.
 Roles (coach, advisor, admin) can only be granted by an administrator running `backend/scripts/set-role.mjs` with their own credentials;
 a signed-in user cannot give themselves a role (enforced by Firestore Security Rules).
 
-## Profile photos (Cloudinary, free plan)
+## Photos (Cloudinary, free plan)
 
-Edit Profile → *Change photo or avatar* → *Choose photo*. The app checks the image type from its **content**, shrinks it to
+Members can add a profile photo, a photo on a post and a group picture. The app checks the image type from its **content**, shrinks it to
 1024 px, re-saves it as JPEG (this removes location data), uploads it directly to Cloudinary with an **unsigned preset**
-(restricted to JPG, with an incoming transformation that caps the size), and stores only the returned `secure_url` on the member's profile.
+(restricted to JPG, with an incoming transformation that caps the size), and stores only the returned `secure_url` in the database.
 Design-document note: the document says "no file is uploaded"; the group chose to add real uploads. The avatar symbols from
 the document are still available.
 
@@ -93,8 +90,9 @@ the document are still available.
 
 * **Hi-fi Figma is the visual reference.** Where Figma and the document differ we followed Figma and kept the document's behaviour
   (e.g. Create Goal shows Water/Sleep chips but explains they are default goals; Settings has all six notification categories).
-* The AI Wellness Assistant is a **local rule-based stub** (`MockAssistantService`) — no live AI, no keys, no cost.
-  A real model can be plugged in behind `AssistantService` later; it must stay free.
+* The AI Wellness Assistant uses free models through our Worker (`backend/ai-proxy`), which keeps the key out of the app. When the free
+  limit is reached or there is no internet, simple built-in answers are shown instead.
+* The app works offline: changes are saved on the device and sent when the connection returns.
 * No push notifications (they need a paid developer account / server). Notifications are in-app plus free local reminders.
 * Firestore rules cannot do rate-limiting or server-side business logic; badges and logs are client-trusted (university scope).
   See "Accepted limitations" in `docs/ARCHITECTURE.md`.
@@ -106,5 +104,5 @@ aware splash, no information conveyed by colour alone.
 
 ## Team
 
-Section 05 · Group 04 — Ali Hussain (features 3, 8, 9, 12 and the project foundation), Sayed (1, 7, 10), Amjad (2, 4, 9),
-Hussain (5, 6, 11).
+Section 05 · Group 04: Ali Hussain (account, profile and analytics; recommendations and AI; project foundation), Amjad Hussain (workouts;
+nutrition and goals), Sayed Hadi (community and social; coach and advisor feedback), Hussain Ibrahim (challenges and badges; admin).

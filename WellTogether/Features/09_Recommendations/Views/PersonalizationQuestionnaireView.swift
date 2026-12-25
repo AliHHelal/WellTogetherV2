@@ -76,7 +76,10 @@ struct PersonalizationQuestionnaireView: View {
         .safeAreaInset(edge: .bottom) {
             WTBottomBar {
                 PrimaryButton(title: "Save Preferences", isEnabled: vm.isValid) {
-                    if vm.save(into: recommendations) { router.pop() }
+                    if vm.save(into: recommendations) {
+                        router.confirm("Preferences saved")
+                        router.pop()
+                    }
                 }
                 LinkButton(title: "Cancel") { router.pop() }
             }

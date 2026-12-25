@@ -42,8 +42,8 @@ struct ChangeEmailView: View {
 
     var body: some View {
         WTScreen(title: "Change Email") {
-            if vm.isDone {
-                InlineMessage(text: "Saved. Log in with \(session.currentEmail ?? "your new email") from now on.", kind: .success)
+            if let message = vm.doneMessage {
+                InlineMessage(text: message, kind: .success)
             } else {
                 if let error = vm.error { InlineMessage(text: error, kind: .error) }
                 WTTextField(title: "New email", text: $vm.newEmail, prompt: "you@example.com",
@@ -59,8 +59,9 @@ struct ChangeEmailView: View {
                 if vm.isDone {
                     PrimaryButton(title: "Done") { router.pop() }
                 } else {
-                    PrimaryButton(title: "Save Email", isEnabled: !vm.newEmail.isEmpty && !vm.password.isEmpty) {
-                        vm.save(session: session, profile: profile)
+                    PrimaryButton(title: vm.isSaving ? "Saving…" : "Save Email",
+                                  isEnabled: !vm.isSaving && !vm.newEmail.isEmpty && !vm.password.isEmpty) {
+                        Task { await vm.save(session: session, profile: profile) }
                     }
                     LinkButton(title: "Cancel") { router.pop() }
                 }
@@ -95,8 +96,9 @@ struct ChangePasswordView: View {
                 if vm.isDone {
                     PrimaryButton(title: "Done") { router.pop() }
                 } else {
-                    PrimaryButton(title: "Save Password", isEnabled: !vm.current.isEmpty && !vm.new.isEmpty && !vm.confirm.isEmpty) {
-                        vm.save(session: session)
+                    PrimaryButton(title: vm.isSaving ? "Saving…" : "Save Password",
+                                  isEnabled: !vm.isSaving && !vm.current.isEmpty && !vm.new.isEmpty && !vm.confirm.isEmpty) {
+                        Task { await vm.save(session: session) }
                     }
                     LinkButton(title: "Cancel") { router.pop() }
                 }
@@ -113,25 +115,29 @@ struct DeleteAccountView: View {
 
     var body: some View {
         WTScreen(title: "Delete Account") {
-            InlineMessage(text: "This deletes your account and everything saved on this device: workouts, meals, goals, check-ins, posts, friends, challenges, badges and settings. It can't be undone.", kind: .warning)
+            InlineMessage(text: "This deletes your account and everything saved in it: workouts, meals, goals, check-ins, posts, friends, challenges, badges and settings. It can't be undone.", kind: .warning)
             Text("Records of moderation decisions are kept so that suspensions still apply.").wtSecondaryText()
             if let error = vm.error { InlineMessage(text: error, kind: .error) }
+            if vm.isWorking { ProgressView("Please wait…").frame(maxWidth: .infinity) }
             WTSecureField(title: "Current password", text: $vm.password, prompt: "Your password")
                 .textContentType(.password)
         }
         .safeAreaInset(edge: .bottom) {
             WTBottomBar {
-                DestructiveButton(title: "Delete My Account", systemImage: "trash") { vm.review(session: session) }
+                DestructiveButton(title: "Delete My Account", systemImage: "trash") {
+                    Task { await vm.review(session: session) }
+                }
+                .disabled(vm.isWorking)
                 LinkButton(title: "Keep My Account") { router.pop() }
             }
         }
         .overlay {
             if vm.isConfirming {
                 WTConfirmDialog(title: "Delete your account?",
-                                message: "Your account and all your logs on this device are deleted now. This can't be undone.",
+                                message: "Your account and all your logs are deleted now. This can't be undone.",
                                 confirmTitle: "Delete Forever",
                                 cancelTitle: "Keep My Account",
-                                onConfirm: { vm.delete(session: session) },
+                                onConfirm: { Task { await vm.delete(session: session) } },
                                 onCancel: { vm.cancel() })
             }
         }

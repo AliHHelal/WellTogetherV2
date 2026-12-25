@@ -19,13 +19,16 @@ final class NotificationStore {
     /// Set by AppEnvironment so disabled categories are skipped.
     @ObservationIgnored var settings: SettingsStore?
 
+    /// Online: sends the change to the database (AccountCloudSync).
+    @ObservationIgnored var onChange: (() -> Void)?
+
     private static let key = "notifications"
 
     init() {
         if let saved = Persistence.load([AppNotification].self, key: Self.key) {
             items = saved
         } else {
-            items = NotificationStore.seed()
+            items = Persistence.usesDemoData ? NotificationStore.seed() : []
             Persistence.save(items, key: Self.key)
         }
     }
@@ -58,7 +61,11 @@ final class NotificationStore {
 
     private func persist() {
         Persistence.save(items, key: Self.key)
+        onChange?()
     }
+
+    /// Shows what the database has. Never sent back.
+    func apply(_ remote: [AppNotification]) { items = remote }
 
     // MARK: Seed (matches the design doc: training feedback, friend request, challenge update)
 

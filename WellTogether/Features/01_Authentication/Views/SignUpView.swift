@@ -75,9 +75,11 @@ struct SignUpView: View {
         }
         .safeAreaInset(edge: .bottom) {
             WTBottomBar {
-                PrimaryButton(title: "Create Member Account", isEnabled: !vm.isSubmitting) {
-                    if vm.submit(session: session) {
-                        router.push(.auth(.fitnessGoalOnboarding))
+                PrimaryButton(title: vm.isSubmitting ? "Creating account…" : "Create Member Account", isEnabled: !vm.isSubmitting) {
+                    Task {
+                        if await vm.submit(session: session) {
+                            router.push(.auth(.fitnessGoalOnboarding))
+                        }
                     }
                 }
                 LinkButton(title: "Already have an account? Login") {

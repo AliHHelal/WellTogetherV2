@@ -238,17 +238,15 @@ private struct AvatarEditorSheet: View {
 
     // MARK: Wiring
 
-    /// Demo mode saves the URL locally. With Firestore on, it is saved on the member's public profile.
+    /// The photo goes to Cloudinary; its address is saved with the profile.
     private func makeUploadModel() -> AvatarUploadViewModel {
-        let saver: AvatarSaving = BackendConfig.dataSource == .firestore
-            ? FirestoreAvatarSaver()
-            : LocalAvatarSaver(profile: profileStore)
-        return AvatarUploadViewModel(uploader: MediaUploadService(), saver: saver)
+        AvatarUploadViewModel(uploader: MediaUploadService(), saver: ProfileAvatarSaver(profile: profileStore))
     }
 
     private func handle(_ item: PhotosPickerItem) async {
         defer { pickerItem = nil }
         guard let data = try? await item.loadTransferable(type: Data.self) else {
+            upload?.couldNotRead()
             return
         }
         upload?.upload(data)

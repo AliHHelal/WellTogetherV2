@@ -12,15 +12,15 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
 @main
 struct WellTogetherApp: App {
     @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
-    @State private var env = AppEnvironment()
+    @State private var model = AppModel()
     @State private var showSplash = true
 
     var body: some Scene {
         WindowGroup {
             ZStack {
                 RootView()
-                    .injectStores(env)
-                    .id(ObjectIdentifier(env))
+                    .injectStores(model.env)
+                    .id(ObjectIdentifier(model.env))
 
                 if showSplash {
                     SplashView()
@@ -28,10 +28,10 @@ struct WellTogetherApp: App {
                         .zIndex(1)
                 }
             }
-            .onChange(of: env.session.accountWasDeleted) { _, deleted in
-                // Every store still holds the deleted account's data in memory, so start with new ones.
-                if deleted { env = AppEnvironment() }
+            .onChange(of: model.env.session.accountWasDeleted) { _, deleted in
+                if deleted { model.startOver() }
             }
+            .task { await model.start() }
             .preferredColorScheme(AppConfig.forceDarkMode ? .dark : nil)
             .task {
                 try? await Task.sleep(for: .seconds(1.4))

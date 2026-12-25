@@ -44,6 +44,23 @@ final class Router {
     var authPath: [Route] = []
     var staffPath: [Route] = []
 
+    /// The titles of the screens in the current stack, by depth (0 = the tab's first screen).
+    /// `WTScreen` reports its title, so a back button always names the screen it really returns to.
+    @ObservationIgnored private var titles: [AppTab?: [Int: String]] = [:]
+
+    /// "Goal saved": a short message above the next screen after something worked.
+    struct Confirmation: Equatable {
+        let id = UUID()
+        let text: String
+    }
+    private(set) var confirmation: Confirmation?
+
+    /// Say that an action worked when its screen closes: `router.confirm("Goal saved"); router.pop()`.
+    func confirm(_ text: String) { confirmation = Confirmation(text: text) }
+    func clearConfirmation(_ old: Confirmation) {
+        if confirmation == old { confirmation = nil }
+    }
+
     private let session: SessionStore
 
     init(session: SessionStore) {
@@ -96,7 +113,31 @@ final class Router {
         tabPaths = [:]
         authPath = []
         staffPath = []
+        titles = [:]
     }
+
+    // MARK: Screen titles (for back buttons)
+
+    /// nil = the signed-out or staff stack, which have no tabs.
+    private var currentTab: AppTab? {
+        if case .ready(.member) = session.phase { return selectedTab }
+        return nil
+    }
+
+    private var depth: Int {
+        switch session.phase {
+        case .signedOut: return authPath.count
+        case .loading: return 0
+        case .ready(let role): return role == .member ? (tabPaths[selectedTab] ?? []).count : staffPath.count
+        }
+    }
+
+    func report(title: String) {
+        titles[currentTab, default: [:]][depth] = title
+    }
+
+    /// The title of the screen under the current one.
+    var previousTitle: String? { titles[currentTab]?[depth - 1] }
 
     // MARK: Private
 
@@ -104,14 +145,24 @@ final class Router {
         switch session.phase {
         case .signedOut:
             change(&authPath)
+            forgetTitles(from: authPath.count)
+        case .loading:
+            break
         case .ready(let role):
             if role == .member {
                 var path = tabPaths[selectedTab] ?? []
                 change(&path)
                 tabPaths[selectedTab] = path
+                forgetTitles(from: path.count)
             } else {
                 change(&staffPath)
+                forgetTitles(from: staffPath.count)
             }
         }
+    }
+
+    /// The new top screen reports its own title when it appears.
+    private func forgetTitles(from depth: Int) {
+        titles[currentTab] = titles[currentTab]?.filter { $0.key < depth }
     }
 }

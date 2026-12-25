@@ -13,6 +13,9 @@ import Observation
 final class BlockStore {
     private(set) var blockedIDs: Set<String>
 
+    /// Online: sends the change to the database (AccountCloudSync).
+    @ObservationIgnored var onChange: (() -> Void)?
+
     private static let key = "social.blocked"
 
     init() {
@@ -35,5 +38,9 @@ final class BlockStore {
 
     private func persist() {
         Persistence.save(blockedIDs, key: Self.key)
+        onChange?()
     }
+
+    /// Shows what the database has. Never sent back.
+    func apply(_ remote: Set<String>) { blockedIDs = remote }
 }

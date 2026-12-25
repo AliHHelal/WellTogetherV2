@@ -64,6 +64,7 @@ struct SearchUsersView: View {
         let text = query.trimmingCharacters(in: .whitespaces).lowercased()
         return social.directory
             .filter { !blocks.isBlocked($0.id) }
+            .filter { !$0.isPrivate || social.status(for: $0.id) != .none }
             .filter { text.isEmpty || $0.displayName.lowercased().contains(text) }
             .filter { member in
                 switch filter {

@@ -17,6 +17,9 @@ final class ActivityStore {
 
     private(set) var days: [String: ActivityDay]   // key = Date.dayKey
 
+    /// Online: sends the change to the database (WorkoutCloudSync).
+    @ObservationIgnored var onChange: (() -> Void)?
+
     private static let key = "activity.days"
 
     init() {
@@ -65,5 +68,9 @@ final class ActivityStore {
 
     private func persist() {
         Persistence.save(days, key: Self.key)
+        onChange?()
     }
+
+    /// Shows what the database has. Never sent back.
+    func apply(_ remote: [String: ActivityDay]) { days = remote }
 }

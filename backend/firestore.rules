@@ -1,18 +1,16 @@
 rules_version = '2';
 
-// WellTogether — Firestore Security Rules (Spark plan, no Cloud Functions)
+// WellTogether — Firestore Security Rules (free Spark plan, no Cloud Functions)
 //
-// Design notes
-//  • Deny by default: anything not matched below is closed.
-//  • Roles live in Firebase Auth custom claims (request.auth.token.role). Claims can only be set
-//    with the Admin SDK (backend/scripts/set-role.mjs, run locally by the project owner). A missing
-//    claim means "member". Clients can never write a role: no collection below accepts a `role` field.
-//  • Coach / Advisor access to a member's private data additionally needs an admin-created
-//    document assignments/{staffUid}_{memberUid}. Each exists() call is a billable read, so it is only
-//    evaluated on staff reads.
-//  • Rules can validate who/what/shape. They cannot run business logic or rate-limit — see docs/ARCHITECTURE.md.
+//  • Closed by default: anything not matched below can't be read or written.
+//  • Roles are Firebase Auth custom claims (request.auth.token.role). Only the Admin SDK can set them
+//    (backend/scripts/set-role.mjs). No claim means "member". The `role` and `staffRole` fields are copies
+//    for display; nobody can change them from the app and no permission depends on them.
+//  • Coaches and advisors read a member's data only with a document assignments/{staff}_{member}, and only
+//    their own part: coach = training, advisor = nutrition and wellness.
+//  • Tests: npm run test:rules
 //
-// Roles (match UserRole.rawValue in the app): member | fitnessCoach | advisor | admin
+// Known limits (they need a server): badges, challenge totals and meals are what the member's phone reports.
 
 service cloud.firestore {
   match /databases/{database}/documents {
@@ -20,312 +18,415 @@ service cloud.firestore {
     // ───────────────────────── helpers ─────────────────────────
 
     function signedIn() { return request.auth != null; }
-    function isOwner(userId) { return signedIn() && request.auth.uid == userId; }
+    function me() { return request.auth.uid; }
+    function isOwner(uid) { return signedIn() && me() == uid; }
     function role() { return request.auth.token.get('role', 'member'); }
     function isAdmin() { return signedIn() && role() == 'admin'; }
+    function isMember() { return signedIn() && role() == 'member'; }
 
-    // Staff may read a member's data only if an admin linked them.
     function isAssigned(memberId) {
-      return exists(/databases/$(database)/documents/assignments/$(request.auth.uid + '_' + memberId));
+      return exists(/databases/$(database)/documents/assignments/$(me() + '_' + memberId));
     }
-    function isCoachFor(memberId) {
-      return signedIn() && role() == 'fitnessCoach' && isAssigned(memberId);
-    }
-    function isAdvisorFor(memberId) {
-      return signedIn() && role() == 'advisor' && isAssigned(memberId);
-    }
+    function isCoachFor(memberId) { return signedIn() && role() == 'fitnessCoach' && isAssigned(memberId); }
+    function isAdvisorFor(memberId) { return signedIn() && role() == 'advisor' && isAssigned(memberId); }
 
-    function okStr(v, minLen, maxLen) { return v is string && v.size() >= minLen && v.size() <= maxLen; }
-    function okNum(v, lo, hi) { return (v is int || v is float) && v >= lo && v <= hi; }
-
-    // Cloudinary delivery URLs for OUR cloud only (cloud name is public, not a secret).
-    function isOurCloudinaryUrl(u) {
-      return u is string && u.size() <= 500 && u.matches('^https://res\\.cloudinary\\.com/bnstpszu/image/upload/.+');
+    // Two conditions joined with ||, not `me() in [a, b]`: a search is only allowed when its own filter proves one of them.
+    /// A suspended member can read but not post, comment or join.
+    function mayPost() {
+      let suspension = /databases/$(database)/documents/suspensions/$(me());
+      return isMember() && (!exists(suspension) || get(suspension).data.until <= request.time);
     }
-
-    function friendsWith(a, b) {
-      return exists(/databases/$(database)/documents/friendships/$(a + '_' + b))
-          || exists(/databases/$(database)/documents/friendships/$(b + '_' + a));
+    function isBlockedBy(uid) {
+      let blocks = /databases/$(database)/documents/users/$(uid)/preferences/blocks;
+      return exists(blocks) && me() in get(blocks).data.ids;
     }
 
-    // ───────────────────────── catalogues (read-only for clients) ─────────────────────────
-    // Written only by backend/scripts/seed.mjs via the Admin SDK (which bypasses rules).
+    function str(v, minLen, maxLen) { return v is string && v.size() >= minLen && v.size() <= maxLen; }
+    function num(v, lo, hi) { return (v is int || v is float) && v >= lo && v <= hi; }
+    function optional(d, field, maxLen) { return !(field in d) || str(d[field], 0, maxLen); }
+    /// Photos must be on OUR Cloudinary cloud (the cloud name is public, not a secret).
+    function photo(d, field) {
+      return !(field in d)
+        || (str(d[field], 1, 500) && d[field].matches('^https://res\\.cloudinary\\.com/bnstpszu/image/upload/.+'));
+    }
 
-    match /exercises/{id}    { allow read: if signedIn(); allow write: if false; }
-    match /foods/{id}        { allow read: if signedIn(); allow write: if false; }
-    match /catalogMeta/{id}  { allow read: if signedIn(); allow write: if false; }
+    function changed() { return request.resource.data.diff(resource.data).affectedKeys(); }
+    /// The two lists differ by nobody except me.
+    function onlyMe(before, after) {
+      return before.toSet().difference(after.toSet()).hasOnly([me()])
+          && after.toSet().difference(before.toSet()).hasOnly([me()]);
+    }
 
     // ───────────────────────── users/{uid} — PRIVATE ─────────────────────────
 
-    function validUserDoc(d) {
-      return d.keys().hasOnly(['displayName', 'email', 'fitnessGoal', 'experience', 'weeklyTarget',
-                               'wellnessPriorities', 'onboardingComplete', 'settings', 'createdAt', 'updatedAt'])
-        && d.keys().hasAll(['displayName', 'email', 'createdAt'])
-        && okStr(d.displayName, 1, 50)
-        && okStr(d.email, 3, 254)
-        && (!('weeklyTarget' in d) || okNum(d.weeklyTarget, 0, 21))
-        && (!('wellnessPriorities' in d) || (d.wellnessPriorities is list && d.wellnessPriorities.size() <= 3))
-        && (!('onboardingComplete' in d) || d.onboardingComplete is bool)
-        && (!('settings' in d) || d.settings is map);
+    function validAccount(d) {
+      return d.keys().hasOnly(['displayName', 'username', 'email', 'bio', 'fitnessGoal', 'experience', 'weeklyTarget',
+                               'wellnessPriorities', 'avatarSymbol', 'avatarURL', 'onboardingComplete', 'joinedDate', 'role'])
+        && str(d.displayName, 1, 60) && optional(d, 'username', 40) && optional(d, 'bio', 300)
+        && num(d.weeklyTarget, 0, 21) && d.wellnessPriorities is list && d.wellnessPriorities.size() <= 10
+        && d.onboardingComplete is bool && d.joinedDate is timestamp
+        && photo(d, 'avatarURL') && optional(d, 'avatarSymbol', 60);
     }
 
     match /users/{userId} {
-      // Admins may read the top-level user doc (User Management screen), never the subcollections.
+      // Admins see the account list (name, email, join date), never the private collections below.
       allow get: if isOwner(userId) || isAdmin();
       allow list: if isAdmin();
-      allow create: if isOwner(userId)
-                    && validUserDoc(request.resource.data)
-                    && request.resource.data.createdAt == request.time
-                    && request.resource.data.email == request.auth.token.email;
-      allow update: if isOwner(userId)
-                    && validUserDoc(request.resource.data)
-                    && request.resource.data.createdAt == resource.data.createdAt
-                    && request.resource.data.email == resource.data.email;
-      allow delete: if false;
+      allow create: if isOwner(userId) && validAccount(request.resource.data)
+                    && !('role' in request.resource.data)
+                    && request.resource.data.email == request.auth.token.email.lower();
+      allow update: if isOwner(userId) && validAccount(request.resource.data)
+                    && !changed().hasAny(['role', 'joinedDate'])
+                    && (!changed().hasAny(['email']) || request.resource.data.email == request.auth.token.email.lower());
+      allow delete: if isOwner(userId);
 
-      // Wellness goals (Feature 3)
-      match /goals/{goalId} {
-        allow read: if isOwner(userId) || isAdvisorFor(userId);
+      // Training: the coach may read it.
+      match /workouts/{id} {
+        allow read: if isOwner(userId) || isCoachFor(userId);
         allow create, update: if isOwner(userId)
-          && request.resource.data.keys().hasOnly(['name', 'category', 'dailyTarget', 'unit', 'startDate',
-                                                   'reminderEnabled', 'isBuiltIn', 'updatedAt'])
-          && okStr(request.resource.data.name, 1, 60)
-          && request.resource.data.category in ['Water', 'Sleep', 'Activity', 'Mindfulness', 'Other']
-          && okNum(request.resource.data.dailyTarget, 0.01, 100000)
-          && okStr(request.resource.data.unit, 1, 20)
-          && request.resource.data.startDate is timestamp
-          && request.resource.data.reminderEnabled is bool;
+          && str(request.resource.data.name, 1, 80) && request.resource.data.date is timestamp
+          && num(request.resource.data.durationMinutes, 0, 1440)
+          && request.resource.data.exercises is list && request.resource.data.exercises.size() <= 60;
         allow delete: if isOwner(userId);
       }
+      // The coach can add a plan. The member can change or delete it afterwards.
+      match /routines/{id} {
+        allow read: if isOwner(userId) || isCoachFor(userId);
+        allow create: if (isOwner(userId) || (isCoachFor(userId) && request.resource.data.source == 'coach'))
+          && str(request.resource.data.name, 1, 40) && optional(request.resource.data, 'note', 1000)
+          && request.resource.data.exercises is list && request.resource.data.exercises.size() <= 60;
+        allow update, delete: if isOwner(userId);
+      }
+      match /schedule/{id} {
+        allow read: if isOwner(userId) || isCoachFor(userId);
+        allow create: if (isOwner(userId) || isCoachFor(userId))
+          && str(request.resource.data.routineID, 1, 100) && request.resource.data.day is timestamp;
+        allow update, delete: if isOwner(userId);
+      }
+      match /exercises/{id} { allow read, write: if isOwner(userId); }
+      match /activity/{day} {
+        allow read, delete: if isOwner(userId);
+        allow create, update: if isOwner(userId)
+          && num(request.resource.data.steps, 0, 100000) && num(request.resource.data.activeMinutes, 0, 1440);
+      }
 
-      // Daily check-ins, document id = yyyy-MM-dd (Feature 3)
+      // Nutrition and wellness: the advisor may read it.
+      match /goals/{id} {
+        allow read: if isOwner(userId) || isAdvisorFor(userId);
+        allow create, update: if isOwner(userId)
+          && str(request.resource.data.name, 1, 60) && num(request.resource.data.dailyTarget, 0.01, 1000000)
+          && str(request.resource.data.unit, 1, 30);
+        allow delete: if isOwner(userId);
+      }
       match /checkIns/{day} {
         allow read: if isOwner(userId) || isAdvisorFor(userId);
         allow create, update: if isOwner(userId)
           && day.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
-          && request.resource.data.keys().hasOnly(['date', 'waterML', 'sleepHours', 'mood', 'note',
-                                                   'customValues', 'updatedAt'])
-          && request.resource.data.date is timestamp
-          && okNum(request.resource.data.waterML, 0, 20000)
-          && okNum(request.resource.data.sleepHours, 0, 24)
-          && (!('mood' in request.resource.data) || request.resource.data.mood == null
-              || request.resource.data.mood in ['great', 'good', 'okay', 'low', 'stressed'])
-          && okStr(request.resource.data.note, 0, 500)
-          && request.resource.data.customValues is map;
+          && num(request.resource.data.waterML, 0, 20000) && num(request.resource.data.sleepHours, 0, 24);
+        allow delete: if isOwner(userId);
+      }
+      match /meals/{id} {
+        allow read: if isOwner(userId) || isAdvisorFor(userId);
+        allow create, update: if isOwner(userId)
+          && str(request.resource.data.foodID, 1, 100) && request.resource.data.date is timestamp
+          && num(request.resource.data.quantity, 0, 100000);
+        allow delete: if isOwner(userId);
+      }
+      match /foods/{id} {
+        allow read: if isOwner(userId) || isAdvisorFor(userId);
+        allow write: if isOwner(userId);
+      }
+
+      // settings, recommendations, blocks, savedFoods: private.
+      // training (weekly target): the coach reads it. targets: the advisor reads and sets them.
+      match /preferences/{name} {
+        allow read: if isOwner(userId)
+          || (name == 'training' && isCoachFor(userId)) || (name == 'targets' && isAdvisorFor(userId));
+        allow create, update: if isOwner(userId)
+          || (name == 'targets' && isAdvisorFor(userId) && request.resource.data.setBy == 'advisor'
+              && request.resource.data.keys().hasOnly(['targets', 'setBy'])
+              && num(request.resource.data.targets.calories, 1000, 6000));
         allow delete: if isOwner(userId);
       }
 
-      // Workout sessions (Feature 2 — teammate). Coach may READ for assigned members.
-      match /workouts/{sessionId} {
-        allow read: if isOwner(userId) || isCoachFor(userId);
-        allow create, update, delete: if isOwner(userId);   // TODO(Feature 2): validate shape
-      }
-
-      // Meal diary (Feature 4 — teammate). Advisor may READ for assigned members.
-      match /meals/{entryId} {
-        allow read: if isOwner(userId) || isAdvisorFor(userId);
-        allow create, update, delete: if isOwner(userId);   // TODO(Feature 4): validate shape
-      }
-
-      // Earned badges (Feature 8). Immutable once earned. NOTE: earning is evaluated on the client,
-      // so a tampered client could award itself a badge. Accepted limitation (no server).
-      match /badges/{badgeId} {
-        allow read: if isOwner(userId);
-        allow create: if isOwner(userId)
-          && request.resource.data.keys().hasOnly(['earnedAt'])
-          && request.resource.data.earnedAt == request.time;
-        allow update, delete: if false;
-      }
-
-      // In-app notifications (Feature 12).
-      // Owner can create their own. Other signed-in users can drop a validated, unread notification
-      // (e.g. "friend request") but cannot read, edit or delete anything.
-      match /notifications/{notificationId} {
+      match /badges/{id} {
         allow read, delete: if isOwner(userId);
-        allow update: if isOwner(userId)
-          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['isRead']);
-        allow create: if signedIn()
-          && request.resource.data.keys().hasOnly(['kind', 'title', 'body', 'date', 'isRead', 'targetID', 'fromUid'])
-          && request.resource.data.keys().hasAll(['kind', 'title', 'body', 'date', 'isRead', 'fromUid'])
-          && request.resource.data.fromUid == request.auth.uid
-          && request.resource.data.kind in ['trainingFeedback', 'friendRequest', 'challengeUpdate',
-                                            'groupActivity', 'badgeEarned']
-          && (isOwner(userId) || request.resource.data.kind != 'badgeEarned')
-          && okStr(request.resource.data.title, 1, 100)
-          && okStr(request.resource.data.body, 0, 300)
-          && request.resource.data.isRead == false;
+        allow create: if isOwner(userId) && request.resource.data.keys().hasOnly(['earnedAt'])
+          && request.resource.data.earnedAt is timestamp;
+        allow update: if false;
       }
 
-      // Recommendation questionnaire answers (Feature 9)
-      match /preferences/{docId} {
-        allow read, write: if isOwner(userId);
+      // Other people can add one (a friend request, a comment), but never read, change or repeat it.
+      match /notifications/{id} {
+        allow read, update, delete: if isOwner(userId);
+        allow create: if isOwner(userId) || (signedIn()
+          && request.resource.data.keys().hasOnly(['id', 'kind', 'title', 'body', 'date', 'isRead', 'targetID', 'fromUid'])
+          && request.resource.data.fromUid == me() && request.resource.data.isRead == false
+          && request.resource.data.date == request.time && request.resource.data.id == id
+          && str(request.resource.data.title, 1, 100) && str(request.resource.data.body, 0, 300)
+          && ((role() == 'admin' && request.resource.data.kind == 'accountNotice')
+              || (role() in ['fitnessCoach', 'advisor'] && isAssigned(userId)
+                  && request.resource.data.kind in ['trainingFeedback', 'planUpdate'])
+              || (role() == 'member' && !isBlockedBy(userId)
+                  && request.resource.data.kind in ['friendRequest', 'challengeUpdate', 'groupActivity', 'postActivity'])));
       }
     }
 
-    // ───────────────────────── publicProfiles/{uid} — what other members can see ─────────────────────────
-
-    function validPublicProfile(d) {
-      return d.keys().hasOnly(['displayName', 'bio', 'avatar', 'createdAt', 'updatedAt'])
-        && d.keys().hasAll(['displayName', 'createdAt'])
-        && okStr(d.displayName, 1, 50)
-        && (!('bio' in d) || okStr(d.bio, 0, 300))
-        && (!('avatar' in d) || d.avatar == null
-            || (d.avatar is map
-                && d.avatar.keys().hasOnly(['url', 'publicId'])
-                && isOurCloudinaryUrl(d.avatar.url)
-                && okStr(d.avatar.publicId, 1, 200)));
-    }
+    // ───────────────────────── publicProfiles/{uid} — what other people see ─────────────────────────
 
     match /publicProfiles/{userId} {
+      function valid(d) {
+        return d.keys().hasOnly(['displayName', 'username', 'bio', 'avatarSymbol', 'avatarURL', 'visibility',
+                                 'badges', 'joinedDate', 'staffRole'])
+          && str(d.displayName, 1, 60) && optional(d, 'username', 40) && optional(d, 'bio', 300)
+          && optional(d, 'avatarSymbol', 60) && photo(d, 'avatarURL')
+          && d.visibility in ['Everyone', 'Friends', 'Only me'] && d.badges is list && d.badges.size() <= 50;
+      }
       allow read: if signedIn();
-      allow create: if isOwner(userId)
-                    && validPublicProfile(request.resource.data)
-                    && request.resource.data.createdAt == request.time;
-      allow update: if isOwner(userId)
-                    && validPublicProfile(request.resource.data)
-                    && request.resource.data.createdAt == resource.data.createdAt;
-      allow delete: if false;
+      allow create: if isOwner(userId) && valid(request.resource.data) && !('staffRole' in request.resource.data);
+      allow update: if isOwner(userId) && valid(request.resource.data) && !changed().hasAny(['staffRole']);
+      allow delete: if isOwner(userId);
     }
 
-    // ───────────────────────── friends (Feature 7 support, used by Feature 12 Friend Requests) ─────────────────────────
-    // friendRequests id = {fromUid}_{toUid}  → one request per direction, no duplicates.
+    // ───────────────────────── friends ─────────────────────────
 
     match /friendRequests/{requestId} {
-      allow read: if signedIn() && (resource.data.fromUid == request.auth.uid || resource.data.toUid == request.auth.uid);
-      allow create: if signedIn()
-        && request.resource.data.keys().hasOnly(['fromUid', 'toUid', 'status', 'createdAt'])
-        && request.resource.data.fromUid == request.auth.uid
-        && request.resource.data.toUid is string
-        && request.resource.data.toUid != request.auth.uid
-        && requestId == request.auth.uid + '_' + request.resource.data.toUid
-        && request.resource.data.status == 'pending'
-        && request.resource.data.createdAt == request.time;
-      // Only the recipient answers, and only the status changes.
-      allow update: if signedIn()
-        && resource.data.toUid == request.auth.uid
-        && resource.data.status == 'pending'
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status'])
-        && request.resource.data.status in ['accepted', 'declined'];
-      allow delete: if signedIn() && (resource.data.fromUid == request.auth.uid || resource.data.toUid == request.auth.uid);
+      function mine() { return signedIn() && (resource.data.fromUid == me() || resource.data.toUid == me()); }
+      allow read, delete: if mine();
+      allow create: if mayPost()
+        && request.resource.data.keys().hasOnly(['fromUid', 'toUid', 'createdAt'])
+        && request.resource.data.fromUid == me() && request.resource.data.toUid != me()
+        && requestId == me() + '_' + request.resource.data.toUid
+        && request.resource.data.createdAt == request.time
+        && exists(/databases/$(database)/documents/publicProfiles/$(request.resource.data.toUid))
+        && !isBlockedBy(request.resource.data.toUid);
+      allow update: if false;
     }
 
-    // friendships id = "{uidA}_{uidB}" (the app always writes the alphabetically sorted pair). Created in the SAME batch that marks the
-    // request accepted (getAfter), by the person who accepted it.
-    function acceptedRequestAfter(reqId) {
-      return existsAfter(/databases/$(database)/documents/friendRequests/$(reqId))
-        && getAfter(/databases/$(database)/documents/friendRequests/$(reqId)).data.status == 'accepted'
-        && getAfter(/databases/$(database)/documents/friendRequests/$(reqId)).data.toUid == request.auth.uid;
-    }
-
+    // id = the two ids in alphabetical order. Only the person who RECEIVED a request can create it,
+    // in the same batch that deletes the request.
     match /friendships/{pairId} {
-      allow read: if signedIn() && request.auth.uid in resource.data.members;
+      allow read, delete: if signedIn() && me() in resource.data.members;
       allow create: if signedIn()
         && request.resource.data.keys().hasOnly(['members', 'since'])
-        && request.resource.data.members is list
-        && request.resource.data.members.size() == 2
-        && request.auth.uid in request.resource.data.members
-        && request.resource.data.members[0] != request.resource.data.members[1]
+        && request.resource.data.members.size() == 2 && me() in request.resource.data.members
+        && request.resource.data.members[0] < request.resource.data.members[1]
         && pairId == request.resource.data.members[0] + '_' + request.resource.data.members[1]
         && request.resource.data.since == request.time
-        && (acceptedRequestAfter(request.resource.data.members[0] + '_' + request.resource.data.members[1])
-            || acceptedRequestAfter(request.resource.data.members[1] + '_' + request.resource.data.members[0]));
+        && wasAsked(request.resource.data.members.removeAll([me()])[0] + '_' + me());
+      function wasAsked(requestId) {
+        let path = /databases/$(database)/documents/friendRequests/$(requestId);
+        return exists(path) && !existsAfter(path);
+      }
       allow update: if false;
-      allow delete: if signedIn() && request.auth.uid in resource.data.members;
     }
 
-    // ───────────────────────── staff ↔ member (Feature 10) ─────────────────────────
+    // ───────────────────────── posts (the feed, and inside groups) ─────────────────────────
 
-    // Admin-managed link: id = {staffUid}_{memberUid}. Created by the admin (app screen or console).
+    function validPost(d) {
+      return d.keys().hasOnly(['authorID', 'text', 'date', 'audience', 'attachedWorkoutID', 'attachedBadgeID', 'groupID',
+                               'challengeID', 'sharedWorkout', 'imageURL', 'likedBy', 'comments', 'visibleTo'])
+        && d.authorID == me() && str(d.text, 0, 500) && d.date is timestamp && photo(d, 'imageURL')
+        && d.likedBy == [] && d.comments == {} && d.visibleTo is list && d.visibleTo.size() <= 1000;
+    }
+    function editsOwnPost() {
+      return resource.data.authorID == me() && changed().hasOnly(['text', 'editedAt', 'visibleTo'])
+        && str(request.resource.data.text, 0, 500);
+    }
+    function likes() {
+      return mayPost() && changed().hasOnly(['likedBy']) && onlyMe(resource.data.likedBy, request.resource.data.likedBy);
+    }
+    /// `touched` names the one comment that is added, edited or deleted. It must be mine before and after.
+    function comments() {
+      let id = request.resource.data.touched;
+      let before = resource.data.comments;
+      let after = request.resource.data.comments;
+      return isMember() && changed().hasOnly(['comments', 'touched'])
+        && after.diff(before).affectedKeys().hasOnly([id])
+        && (!(id in before) || before[id].authorID == me())
+        && (!(id in after) || (mayPost() && after[id].authorID == me() && str(after[id].text, 1, 300)
+            && after[id].keys().hasOnly(['id', 'authorID', 'text', 'date', 'editedAt'])));
+    }
+
+    match /posts/{postId} {
+      // The conditions match the app's three searches: public posts, my posts, posts my friends share with me.
+      function canSee() {
+        return signedIn() && (resource.data.audience == 'Public' || resource.data.authorID == me()
+                              || me() in resource.data.visibleTo);
+      }
+      allow read: if canSee();
+      allow create: if mayPost() && validPost(request.resource.data) && !('groupID' in request.resource.data)
+        && request.resource.data.audience in ['Public', 'Friends'];
+      allow update: if canSee() && (editsOwnPost() || likes() || comments());
+      allow delete: if signedIn() && resource.data.authorID == me();
+    }
+
+    // ───────────────────────── groups ─────────────────────────
+
+    match /groups/{groupId} {
+      function group() { return get(/databases/$(database)/documents/groups/$(groupId)).data; }
+      function valid(d) {
+        return d.keys().hasOnly(['id', 'name', 'category', 'about', 'guidelines', 'isPrivate', 'hostID', 'memberIDs',
+                                 'imageURL', 'removedPostIDs'])
+          && str(d.name, 1, 60) && str(d.category, 1, 40) && str(d.about, 0, 300) && str(d.guidelines, 0, 500)
+          && d.isPrivate is bool && photo(d, 'imageURL');
+      }
+      /// The host can remove people, and add one person who asked to join.
+      function hostChangesMembers() {
+        let added = request.resource.data.memberIDs.removeAll(resource.data.memberIDs);
+        return resource.data.hostID in request.resource.data.memberIDs
+          && (added.size() == 0 || (added.size() == 1
+              && exists(/databases/$(database)/documents/groupRequests/$(groupId + '_' + added[0]))));
+      }
+
+      allow read: if signedIn();
+      allow create: if mayPost() && valid(request.resource.data) && request.resource.data.id == groupId
+        && request.resource.data.hostID == me() && request.resource.data.memberIDs == [me()];
+      allow update: if signedIn() && (
+        (resource.data.hostID == me() && valid(request.resource.data) && !changed().hasAny(['id', 'hostID'])
+          && hostChangesMembers())
+        || (resource.data.hostID != me() && changed().hasOnly(['memberIDs'])
+          && onlyMe(resource.data.memberIDs, request.resource.data.memberIDs)
+          && (!(me() in request.resource.data.memberIDs) || (mayPost() && !resource.data.isPrivate))));
+      allow delete: if signedIn() && resource.data.hostID == me();
+
+      match /posts/{postId} {
+        function inGroup() { return signedIn() && me() in group().memberIDs; }
+        allow read: if inGroup();
+        allow create: if mayPost() && inGroup() && validPost(request.resource.data)
+          && request.resource.data.groupID == groupId && request.resource.data.audience == 'Group';
+        allow update: if inGroup() && (editsOwnPost() || likes() || comments());
+        allow delete: if signedIn() && (resource.data.authorID == me() || group().hostID == me());
+      }
+    }
+
+    match /groupRequests/{requestId} {
+      function mine() { return signedIn() && (resource.data.memberID == me() || resource.data.hostID == me()); }
+      allow read, delete: if mine();
+      allow create: if mayPost()
+        && request.resource.data.keys().hasOnly(['groupID', 'memberID', 'hostID', 'date'])
+        && request.resource.data.memberID == me() && requestId == request.resource.data.groupID + '_' + me()
+        && request.resource.data.date == request.time
+        && get(/databases/$(database)/documents/groups/$(request.resource.data.groupID)).data.hostID == request.resource.data.hostID;
+      allow update: if false;
+    }
+
+    // ───────────────────────── challenges ─────────────────────────
+
+    match /challenges/{challengeId} {
+      function valid(d) {
+        return d.keys().hasOnly(['name', 'typeName', 'targetPerParticipant', 'startDate', 'endDate', 'hostID', 'isFinished',
+                                 'totals', 'unit', 'visibility', 'participantIDs', 'pendingInviteeIDs', 'visibleTo'])
+          && str(d.name, 1, 40) && str(d.typeName, 1, 40) && num(d.targetPerParticipant, 0.01, 1000000)
+          && d.startDate is timestamp && d.endDate is timestamp && d.isFinished is bool
+          && d.visibility in ['Invite only', 'Friends', 'Open']
+          && d.pendingInviteeIDs is list && d.pendingInviteeIDs.size() <= 200
+          && d.visibleTo is list && d.visibleTo.size() <= 1000;
+      }
+      function canSee() {
+        return signedIn() && (me() in resource.data.participantIDs || me() in resource.data.pendingInviteeIDs
+                              || me() in resource.data.visibleTo || resource.data.visibility == 'Open');
+      }
+      /// Nobody, not even the host, can change someone else's total.
+      function onlyMyTotal() {
+        let d = request.resource.data;
+        return d.totals.diff(resource.data.totals).affectedKeys().hasOnly([me()])
+          && (me() in d.totals) == (me() in d.participantIDs)
+          && (!(me() in d.totals) || num(d.totals[me()], 0, 100000000));
+      }
+      /// Two days of slack, because the last day ends at a different moment in each time zone.
+      function isRunning() {
+        return !resource.data.isFinished && request.time < resource.data.endDate + duration.value(2, 'd');
+      }
+      function takesPart() {
+        let d = request.resource.data;
+        let joins = me() in d.participantIDs && !(me() in resource.data.participantIDs);
+        return changed().hasOnly(['participantIDs', 'pendingInviteeIDs', 'totals'])
+          && onlyMe(resource.data.participantIDs, d.participantIDs) && onlyMyTotal()
+          && onlyMe(resource.data.pendingInviteeIDs, d.pendingInviteeIDs)
+          && (!(me() in d.pendingInviteeIDs) || me() in resource.data.pendingInviteeIDs)
+          && (!joins || (mayPost() && isRunning() && d.totals[me()] == 0))
+          && (d.totals == resource.data.totals || joins || !(me() in d.totals) || isRunning());
+      }
+
+      allow read: if canSee();
+      allow create: if mayPost() && valid(request.resource.data) && request.resource.data.hostID == me()
+        && request.resource.data.participantIDs == [me()] && request.resource.data.totals.keys().hasOnly([me()])
+        && request.resource.data.totals[me()] == 0
+        && request.resource.data.isFinished == false;
+      allow update: if canSee() && (
+        (resource.data.hostID == me() && valid(request.resource.data) && !changed().hasAny(['hostID', 'participantIDs'])
+          && onlyMyTotal())
+        || (resource.data.hostID != me() && takesPart()));
+      allow delete: if signedIn() && resource.data.hostID == me();
+    }
+
+    // ───────────────────────── coach and advisor feedback ─────────────────────────
+
+    // Made with backend/scripts/assign-staff.mjs. The member can end it (used by Delete Account).
     match /assignments/{assignmentId} {
-      allow read: if signedIn() && (resource.data.staffUid == request.auth.uid
-                                    || resource.data.memberUid == request.auth.uid || isAdmin());
-      allow write: if isAdmin();
+      allow read: if signedIn() && ((resource.data.staffUid == me() || resource.data.memberUid == me()) || isAdmin());
+      allow create, update: if isAdmin();
+      allow delete: if isAdmin() || (signedIn() && resource.data.memberUid == me());
     }
 
     match /feedback/{feedbackId} {
-      allow read: if signedIn() && (resource.data.staffUid == request.auth.uid
-                                    || resource.data.memberUid == request.auth.uid);
-      allow create: if signedIn()
-        && (role() == 'fitnessCoach' || role() == 'advisor')
-        && request.resource.data.staffUid == request.auth.uid
-        && request.resource.data.staffRole == role()
-        && isAssigned(request.resource.data.memberUid)
-        && request.resource.data.keys().hasOnly(['staffUid', 'staffRole', 'memberUid', 'category', 'subject',
-                                                 'body', 'createdAt', 'readAt'])
-        && okStr(request.resource.data.subject, 1, 120)
-        && okStr(request.resource.data.body, 1, 2000)
-        && request.resource.data.createdAt == request.time;
-      // The member may only mark it read.
-      allow update: if signedIn()
-        && resource.data.memberUid == request.auth.uid
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['readAt']);
-      allow delete: if false;
+      function adds(field) {
+        let replies = request.resource.data[field].diff(resource.data[field]);
+        return replies.affectedKeys() == replies.addedKeys() && request.resource.data[field].size() <= 200;
+      }
+      allow read: if signedIn() && (resource.data.staffID == me() || resource.data.memberID == me());
+      allow create: if signedIn() && role() in ['fitnessCoach', 'advisor']
+        && request.resource.data.keys().hasOnly(['staffID', 'memberID', 'senderName', 'senderRole', 'category', 'subject',
+                                                 'body', 'date', 'memberReplies', 'staffReplies'])
+        && request.resource.data.staffID == me() && request.resource.data.senderRole == role()
+        && isAssigned(request.resource.data.memberID)
+        && ((role() == 'fitnessCoach' && request.resource.data.category in ['Form', 'Progress', 'Plan'])
+            || (role() == 'advisor' && request.resource.data.category in ['Nutrition', 'Hydration', 'Sleep']))
+        && str(request.resource.data.senderName, 1, 60)
+        && str(request.resource.data.subject, 3, 80) && str(request.resource.data.body, 10, 1000)
+        && request.resource.data.date is timestamp
+        && request.resource.data.memberReplies == {} && request.resource.data.staffReplies == {};
+      // Each side marks it read and adds its own replies. The message itself never changes.
+      allow update: if signedIn() && (
+        (resource.data.memberID == me() && changed().hasOnly(['memberReadAt', 'memberReplies']) && adds('memberReplies'))
+        || (resource.data.staffID == me() && isAssigned(resource.data.memberID)
+            && changed().hasOnly(['staffReadAt', 'staffReplies']) && adds('staffReplies')));
+      allow delete: if signedIn() && resource.data.memberID == me();
     }
 
-    // ───────────────────────── moderation (Feature 11) ─────────────────────────
+    // ───────────────────────── moderation ─────────────────────────
 
     match /reports/{reportId} {
-      allow create: if signedIn()
-        && request.resource.data.reporterUid == request.auth.uid
-        && request.resource.data.status == 'open'
-        && request.resource.data.keys().hasOnly(['reporterUid', 'targetType', 'targetId', 'reason', 'priority',
-                                                 'status', 'createdAt', 'resolution'])
-        && request.resource.data.createdAt == request.time;
-      allow read: if isAdmin() || (signedIn() && resource.data.reporterUid == request.auth.uid);
-      allow update: if isAdmin();
-      allow delete: if false;
+      allow read: if isAdmin() || (signedIn() && resource.data.reporterID == me());
+      allow create: if isMember()
+        && request.resource.data.keys().hasOnly(['id', 'contentType', 'reason', 'priority', 'status', 'reportedUserID',
+                                                 'excerpt', 'date', 'postID', 'details', 'reporterID'])
+        && request.resource.data.reporterID == me() && request.resource.data.reportedUserID != me()
+        && request.resource.data.status == 'Open' && request.resource.data.contentType in ['Post', 'Comment', 'Profile']
+        && str(request.resource.data.reason, 1, 80) && str(request.resource.data.details, 0, 300)
+        && str(request.resource.data.excerpt, 0, 600);
+      allow update: if isAdmin() && resource.data.status == 'Open' && changed().hasOnly(['status', 'resolution']);
+      allow delete: if signedIn() && resource.data.reporterID == me();
     }
 
-    // Append-only audit trail.
+    // Every decision. It can be added, never changed or deleted.
     match /moderationAudit/{entryId} {
       allow read: if isAdmin();
-      allow create: if isAdmin() && request.resource.data.adminUid == request.auth.uid;
+      allow create: if isAdmin() && request.resource.data.adminID == me() && str(request.resource.data.reason, 10, 500);
       allow update, delete: if false;
     }
 
-    // ───────────────────────── social / challenges / groups — BASELINE for teammates ─────────────────────────
-    // Safe defaults so skeleton repositories can work. Tighten when implementing Features 5, 6, 7.
-
-    match /posts/{postId} {
-      allow read: if signedIn() && (resource.data.audience == 'public'
-                                    || resource.data.authorUid == request.auth.uid
-                                    || (resource.data.audience == 'friends'
-                                        && friendsWith(request.auth.uid, resource.data.authorUid)));
-      allow create: if signedIn() && request.resource.data.authorUid == request.auth.uid
-                    && request.resource.data.audience in ['public', 'friends', 'group']
-                    && request.resource.data.createdAt == request.time;
-      allow update: if signedIn() && resource.data.authorUid == request.auth.uid;
-      allow delete: if signedIn() && (resource.data.authorUid == request.auth.uid || isAdmin());
-
-      match /likes/{likerId} {
-        allow read: if signedIn();
-        allow create, delete: if isOwner(likerId);
-      }
-      match /comments/{commentId} {
-        allow read: if signedIn();
-        allow create: if signedIn() && request.resource.data.authorUid == request.auth.uid;
-        allow delete: if signedIn() && (resource.data.authorUid == request.auth.uid || isAdmin());
-      }
+    match /suspensions/{userId} {
+      allow read: if isOwner(userId) || isAdmin();
+      allow create, update: if isAdmin() && request.resource.data.until is timestamp;
+      allow delete: if isAdmin();
     }
 
-    match /challenges/{challengeId} {
-      allow read: if signedIn() && (resource.data.ownerUid == request.auth.uid
-                                    || request.auth.uid in resource.data.participantUids);
-      allow create: if signedIn() && request.resource.data.ownerUid == request.auth.uid
-                    && request.auth.uid in request.resource.data.participantUids;
-      allow update, delete: if signedIn() && resource.data.ownerUid == request.auth.uid;   // TODO(Feature 5)
-    }
-
-    match /groups/{groupId} {
+    // Ids of posts and comments an admin removed, so every phone hides them.
+    match /removedContent/{contentId} {
       allow read: if signedIn();
-      allow create: if signedIn() && request.resource.data.ownerUid == request.auth.uid;
-      allow update, delete: if signedIn() && resource.data.ownerUid == request.auth.uid;   // TODO(Feature 6)
-
-      match /members/{memberId} {
-        allow read: if signedIn();
-        allow create, delete: if isOwner(memberId)
-          || (signedIn() && get(/databases/$(database)/documents/groups/$(groupId)).data.ownerUid == request.auth.uid);
-      }
+      allow create, update: if isAdmin();
     }
   }
 }

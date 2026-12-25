@@ -11,7 +11,7 @@ import SwiftUI
 extension Router {
     func currentPath(for session: SessionStore) -> [Route] {
         switch session.phase {
-        case .signedOut: return authPath
+        case .signedOut, .loading: return authPath
         case .ready(let role): return role == .member ? (tabPaths[selectedTab] ?? []) : staffPath
         }
     }
@@ -34,42 +34,10 @@ private struct BackPillIfPushed: ViewModifier {
     }
 }
 
-/// The same glass pill as `WTBackPill`, with a custom action (e.g. Post Details → back to its Group Feed).
-private struct BackPillWithAction: ViewModifier {
-    let title: String
-    let action: () -> Void
-
-    func body(content: Content) -> some View {
-        content
-            .navigationBarBackButtonHidden(true)
-            .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    Button(action: action) {
-                        HStack(spacing: 2) {
-                            Image(systemName: "chevron.left").font(.footnote.weight(.semibold))
-                            Text(title).font(.footnote.weight(.medium)).lineLimit(1)
-                        }
-                        .foregroundStyle(WTColor.textSecondary)
-                        .padding(.horizontal, 12)
-                        .frame(minHeight: 36)
-                        .wtGlass(radius: 99)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Back to \(title)")
-                }
-            }
-    }
-}
-
 extension View {
     /// Back pill only when the screen is not the root of its stack.
     func wtBackPillIfPushed(_ title: String, route: Route) -> some View {
         modifier(BackPillIfPushed(title: title, route: route))
-    }
-
-    /// Back pill with a custom destination.
-    func wtBackPill(_ title: String, action: @escaping () -> Void) -> some View {
-        modifier(BackPillWithAction(title: title, action: action))
     }
 }
 

@@ -6,14 +6,14 @@ import CryptoKit
 // │ SessionStore — who is signed in, and as which role.                      │
 // │ OWNER: Ali Hussain (Account, Profile & Analytics, folders 01 + 12).     │
 // │                                                                          │
-// │ Demo mode only: no backend, no Firebase. Members created with Sign Up    │
-// │ are saved on the device (`wt.auth.accounts`) with a salted SHA-256 hash  │
-// │ of the password — the password itself is never stored.                   │
-// │ Public sign-up can ONLY create a member. Staff roles come from the four  │
-// │ fixed demo accounts (later: assigned by an admin on the backend).        │
+// │ Online: Firebase Authentication (see SessionStore+Online.swift).         │
+// │ Demo mode (no Firebase config in the build): members created with Sign   │
+// │ Up are saved on the device with a salted SHA-256 hash of the password.   │
+// │ Public sign-up can ONLY create a member. Staff roles are given by the    │
+// │ project owner (backend/scripts/set-role.mjs), never by the app.          │
 // └──────────────────────────────────────────────────────────────────────────┘
 
-/// Demo accounts (there is no backend yet). One per role.
+/// Demo mode accounts, one per role. They do not exist online.
 struct DemoAccount {
     let email: String
     let password: String
@@ -66,6 +66,8 @@ final class SessionStore {
 
     enum Phase: Equatable {
         case signedOut
+        /// Online only: signed in, and the first data is on its way.
+        case loading
         case ready(UserRole)
     }
 
@@ -78,16 +80,25 @@ final class SessionStore {
     var onboardingDraft = OnboardingDraft()
 
     /// The account being set up (Sign Up → onboarding), so "Complete Setup" can fill in the profile.
-    private(set) var pendingDisplayName: String? = nil
-    private(set) var pendingEmail: String? = nil
+    var pendingDisplayName: String? = nil
+    var pendingEmail: String? = nil
 
     /// Email of the signed-in account (nil in bypass mode).
-    private(set) var currentEmail: String? = nil
+    var currentEmail: String? = nil
+
+    /// Set by AppModel when the app is connected to Firebase. nil = demo mode.
+    @ObservationIgnored var online: OnlineAccounts?
+    /// The signed-in person's name, used on feedback and moderation decisions.
+    var staffName: String?
+    /// The same, with the demo account's name when the app is not online.
+    var nameForMembers: String {
+        staffName ?? role.flatMap { DemoAccount.account(for: $0)?.displayName } ?? "WellTogether team"
+    }
 
     private(set) var registeredMembers: [RegisteredMember] = []
 
     /// Set once after Delete Account. WellTogetherApp then rebuilds every store.
-    private(set) var accountWasDeleted = false
+    var accountWasDeleted = false
 
     private static let accountsKey = "auth.accounts"
     /// Only the email is saved. The role is looked up again at launch, so editing saved data can't raise it.
@@ -95,7 +106,9 @@ final class SessionStore {
 
     init() {
         registeredMembers = Persistence.load([RegisteredMember].self, key: Self.accountsKey) ?? []
-        if AppConfig.bypassAuth {
+        if Persistence.isOnline {
+            phase = .loading   // AppModel.start() decides once Firebase is ready
+        } else if AppConfig.bypassAuth {
             phase = .ready(AppConfig.debugRole)
         } else {
             restoreSession()
@@ -194,6 +207,7 @@ final class SessionStore {
     /// "Cancel setup" — leaves onboarding without signing in. The account still exists and
     /// onboarding starts again the next time it logs in.
     func cancelOnboarding() {
+        if Persistence.isOnline { signOutOnline() }
         needsOnboarding = false
         onboardingDraft = OnboardingDraft()
         pendingDisplayName = nil
@@ -230,6 +244,8 @@ final class SessionStore {
     }
 
     func signOut() {
+        if Persistence.isOnline { signOutOnline() }
+        staffName = nil
         needsOnboarding = false
         currentEmail = nil
         Persistence.remove(key: Self.signedInKey)
@@ -239,7 +255,7 @@ final class SessionStore {
     // MARK: Account changes (each one asks for the current password again)
 
     /// True for accounts made with Sign Up. The shared demo accounts can't be changed or deleted.
-    var canManageAccount: Bool { ownAccountIndex != nil }
+    var canManageAccount: Bool { Persistence.isOnline || ownAccountIndex != nil }
 
     private var ownAccountIndex: Int? {
         guard let currentEmail else { return nil }

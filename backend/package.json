@@ -6,7 +6,7 @@
   "scripts": {
     "emulators": "firebase emulators:start --only auth,firestore",
     "test:rules": "firebase emulators:exec --only firestore --project demo-welltogether-rules \"node --test tests/rules.test.mjs\"",
-    "seed": "node scripts/seed.mjs",
+    "seed-demo": "node scripts/seed-demo.mjs",
     "set-role": "node scripts/set-role.mjs",
     "emulators:keep": "firebase emulators:start --only auth,firestore --import=./emulator-data --export-on-exit=./emulator-data",
     "verify:cloudinary": "node scripts/verify-cloudinary-preset.mjs",

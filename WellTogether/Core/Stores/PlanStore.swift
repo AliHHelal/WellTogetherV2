@@ -17,6 +17,9 @@ final class PlanStore {
     private(set) var routines: [WorkoutRoutine]
     private(set) var schedule: [ScheduledWorkout]
 
+    /// Online: sends the change to the database (WorkoutCloudSync).
+    @ObservationIgnored var onChange: (() -> Void)?
+
     private static let key = "plans.v1"
 
     private struct Snapshot: Codable {
@@ -114,5 +117,10 @@ final class PlanStore {
 
     private func persist() {
         Persistence.save(Snapshot(routines: routines, schedule: schedule), key: Self.key)
+        onChange?()
     }
+
+    /// Shows what the database has. Never sent back.
+    func apply(routines remote: [WorkoutRoutine]) { routines = remote }
+    func apply(schedule remote: [ScheduledWorkout]) { schedule = remote }
 }

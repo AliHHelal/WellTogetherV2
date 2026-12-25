@@ -12,6 +12,9 @@ struct WTScreen<Accessory: View, Content: View>: View {
     @ViewBuilder var accessory: () -> Accessory
     @ViewBuilder var content: () -> Content
 
+    /// Optional: a screen shown outside the app's navigation (a sheet) has no router.
+    @Environment(Router.self) private var router: Router?
+
     var body: some View {
         ZStack {
             WTBackground()
@@ -41,6 +44,17 @@ struct WTScreen<Accessory: View, Content: View>: View {
         }
         .navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(.hidden, for: .navigationBar)
+        .toolbar {
+            // The number keyboards have no return key.
+            ToolbarItemGroup(placement: .keyboard) {
+                Spacer()
+                Button("Done") {
+                    UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+                }
+            }
+        }
+        .onAppear { router?.report(title: title) }
+        .onChange(of: title) { _, new in router?.report(title: new) }
     }
 }
 
