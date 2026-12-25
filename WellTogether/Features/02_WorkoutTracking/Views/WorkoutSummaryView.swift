@@ -154,6 +154,7 @@ struct WorkoutSummaryView: View {
                     } else {
                         PrimaryButton(title: "Save Workout", systemImage: "checkmark.circle.fill") {
                             vm.save(session: session, into: workouts, env: env)
+                            router.confirm("Workout saved")
                         }
                         LinkButton(title: "Edit Sets") {
                             router.pop()
@@ -171,6 +172,7 @@ struct WorkoutSummaryView: View {
                                     showDeleteConfirm = false
                                     workouts.delete(id: session.id)
                                     plans.sessionDeleted(session.id)
+                                    router.confirm("Workout deleted")
                                     if sessionID == nil { router.popToRoot() } else { router.pop() }
                                 },
                                 onCancel: { showDeleteConfirm = false })

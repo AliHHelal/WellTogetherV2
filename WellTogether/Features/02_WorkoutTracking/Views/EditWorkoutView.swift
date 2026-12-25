@@ -59,6 +59,7 @@ struct EditWorkoutView: View {
                 PrimaryButton(title: "Save Changes", isEnabled: vm.draft != nil) {
                     if vm.save(into: workouts) {
                         env.refreshBadges()
+                        router.confirm("Workout updated")
                         router.pop()
                     }
                 }

@@ -31,6 +31,8 @@ struct Food: Identifiable, Codable, Hashable {
     let protein: Double
     let carbs: Double
     let fat: Double
+
+    static let onlinePrefix = "fdc-"
 }
 
 struct NutritionEntry: Identifiable, Codable, Hashable {
@@ -70,20 +72,25 @@ final class NutritionStore {
     private static let customFoodsKey = "nutrition.customFoods"
     private static let savedFoodsKey = "nutrition.savedFoods"
 
-    private struct CustomFoods: Codable {
+    struct CustomFoods: Codable {
         var foods: [Food] = []
         /// Deleted foods stay here so old diary entries keep their name and totals.
         var deleted: [Food] = []
+        /// Foods from the online database that the member logged or saved. Optional: older data has no list.
+        var online: [Food]? = nil
     }
 
-    private struct SavedTargets: Codable {
+    struct SavedTargets: Codable, Equatable {
         var targets: NutritionTargets
         var setBy: PlanSource
     }
 
+    /// Online: sends the change to the database (NutritionWellnessCloudSync).
+    @ObservationIgnored var onChange: (() -> Void)?
+
     /// Everything that can be logged: the member's own foods first, then the built-in list.
-    var foods: [Food] { customFoods.foods + NutritionSeed.foods }
-    private var customFoods: CustomFoods
+    var foods: [Food] { customFoods.foods + (customFoods.online ?? []) + NutritionSeed.foods }
+    private(set) var customFoods: CustomFoods
     private(set) var savedFoodIDs: Set<String>
     private(set) var entries: [NutritionEntry]
     private(set) var targets: NutritionTargets
@@ -92,7 +99,7 @@ final class NutritionStore {
 
     init() {
         let saved: [NutritionEntry] = Persistence.load([NutritionEntry].self, key: Self.storageKey) ?? []
-        entries = saved.isEmpty ? NutritionSeed.entries(foods: NutritionSeed.foods) : saved
+        entries = saved.isEmpty && Persistence.usesDemoData ? NutritionSeed.entries(foods: NutritionSeed.foods) : saved
         customFoods = Persistence.load(CustomFoods.self, key: Self.customFoodsKey) ?? CustomFoods()
         savedFoodIDs = Persistence.load(Set<String>.self, key: Self.savedFoodsKey) ?? []
         let savedTargets = Persistence.load(SavedTargets.self, key: Self.targetsKey)
@@ -101,7 +108,38 @@ final class NutritionStore {
     }
 
     func food(id: String) -> Food? {
-        foods.first { $0.id == id } ?? customFoods.deleted.first { $0.id == id }
+        foods.first { $0.id == id } ?? customFoods.deleted.first { $0.id == id } ?? found[id]
+    }
+
+    /// Online foods seen since the app was opened. Only the ones that are logged or saved are kept.
+    private var found: [String: Food] = [:]
+
+    func show(_ results: [Food]) {
+        for food in results { found[food.id] = food }
+    }
+
+    private func keepIfOnline(_ foodID: String) {
+        guard let food = found[foodID], !foods.contains(where: { $0.id == foodID }) else { return }
+        customFoods.online = (customFoods.online ?? []) + [food]
+    }
+
+    private func persist() {
+        Persistence.save(entries, key: Self.storageKey)
+        Persistence.save(customFoods, key: Self.customFoodsKey)
+        Persistence.save(savedFoodIDs, key: Self.savedFoodsKey)
+        if let targetsSetBy {
+            Persistence.save(SavedTargets(targets: targets, setBy: targetsSetBy), key: Self.targetsKey)
+        }
+        onChange?()
+    }
+
+    // Show what the database has. Never sent back.
+    func apply(entries remote: [NutritionEntry]) { entries = remote }
+    func apply(customFoods remote: CustomFoods) { customFoods = remote }
+    func apply(savedFoodIDs remote: Set<String>) { savedFoodIDs = remote }
+    func apply(targets remote: SavedTargets?) {
+        targets = remote?.targets ?? NutritionTargets()
+        targetsSetBy = remote?.setBy
     }
 
     // MARK: Custom and saved foods
@@ -114,7 +152,7 @@ final class NutritionStore {
 
     func addCustomFood(_ food: Food) {
         customFoods.foods.insert(food, at: 0)
-        Persistence.save(customFoods, key: Self.customFoodsKey)
+        persist()
     }
 
     /// Removes the food from search. Diary entries that used it keep their numbers.
@@ -122,14 +160,15 @@ final class NutritionStore {
         guard let index = customFoods.foods.firstIndex(where: { $0.id == id }) else { return }
         customFoods.deleted.append(customFoods.foods.remove(at: index))
         savedFoodIDs.remove(id)
-        Persistence.save(customFoods, key: Self.customFoodsKey)
-        Persistence.save(savedFoodIDs, key: Self.savedFoodsKey)
+        persist()
     }
 
     func toggleSaved(_ foodID: String) {
+        keepIfOnline(foodID)
         if savedFoodIDs.contains(foodID) { savedFoodIDs.remove(foodID) } else { savedFoodIDs.insert(foodID) }
-        Persistence.save(savedFoodIDs, key: Self.savedFoodsKey)
+        persist()
     }
+
     func entry(id: String) -> NutritionEntry? { entries.first { $0.id == id } }
 
     func recentFoods(limit: Int = 5) -> [Food] {
@@ -182,25 +221,26 @@ final class NutritionStore {
         guard updated.isValid else { return false }
         targets = updated
         targetsSetBy = source
-        Persistence.save(SavedTargets(targets: updated, setBy: source), key: Self.targetsKey)
+        persist()
         return true
     }
 
     func add(_ entry: NutritionEntry) {
+        keepIfOnline(entry.foodID)
         entries.append(entry)
-        Persistence.save(entries, key: Self.storageKey)
+        persist()
     }
 
     func update(_ entry: NutritionEntry) {
         if let index = entries.firstIndex(where: { $0.id == entry.id }) {
             entries[index] = entry
-            Persistence.save(entries, key: Self.storageKey)
+            persist()
         }
     }
 
     func remove(id: String) {
         entries.removeAll { $0.id == id }
-        Persistence.save(entries, key: Self.storageKey)
+        persist()
     }
 }
 

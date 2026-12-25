@@ -67,47 +67,13 @@ struct ExerciseLibraryView: View {
                 )
             } else {
                 VStack(spacing: WTSpace.s) {
-                    ForEach(filtered) { exercise in
-                        let isSelected = vm.selectedIDs.contains(exercise.id)
-                        WTCard(padding: 12) {
-                            HStack(spacing: WTSpace.m) {
-                                Button {
-                                    vm.toggle(exercise.id)
-                                } label: {
-                                    Image(systemName: isSelected ? "checkmark.square.fill" : "square")
-                                        .font(.title3)
-                                        .foregroundStyle(isSelected ? WTColor.orange : WTColor.textMuted)
-                                        .frame(minWidth: 44, minHeight: 44)
-                                }
-                                .buttonStyle(.plain)
-                                .accessibilityLabel(isSelected ? "Deselect \(exercise.name)" : "Select \(exercise.name)")
-
-                                Button {
-                                    router.push(.workout(.exerciseDetails(exerciseID: exercise.id)))
-                                } label: {
-                                    HStack {
-                                        VStack(alignment: .leading, spacing: 2) {
-                                            Text(exercise.name)
-                                                .font(.headline)
-                                                .foregroundStyle(WTColor.textPrimary)
-                                            Text("\(exercise.muscleGroup.rawValue) · \(exercise.equipment.title) · \(exercise.level.title)")
-                                                .wtSecondaryText()
-                                        }
-                                        Spacer()
-                                        Image(systemName: "chevron.right")
-                                            .font(.caption.weight(.semibold))
-                                            .foregroundStyle(WTColor.textMuted)
-                                    }
-                                    .frame(minHeight: 44)
-                                    .contentShape(Rectangle())
-                                }
-                                .buttonStyle(.plain)
-                            }
-                        }
-                    }
+                    ForEach(filtered) { row($0) }
                 }
             }
+
+            onlineSection
         }
+        .task(id: vm.onlineKey) { await vm.searchOnline(store: workouts) }
         .safeAreaInset(edge: .bottom) {
             WTBottomBar {
                 if vm.selectedIDs.isEmpty {
@@ -136,6 +102,83 @@ struct ExerciseLibraryView: View {
         .wtBackPill("Workout")
         .onAppear {
             vm.loadPreselectionIfNeeded(from: workouts)
+        }
+    }
+
+    // MARK: Online library
+
+    @ViewBuilder
+    private var onlineSection: some View {
+        VStack(alignment: .leading, spacing: WTSpace.s) {
+            SectionLabel("Online Exercise Library")
+            switch vm.online.phase {
+            case .idle:
+                Text("Type at least 3 letters or choose a muscle group to search hundreds more exercises.")
+                    .wtSecondaryText()
+            case .loading:
+                HStack(spacing: WTSpace.s) {
+                    ProgressView()
+                    Text("Searching online…").wtSecondaryText()
+                }
+                .frame(maxWidth: .infinity, minHeight: 44)
+            case .failed(let message):
+                InlineMessage(text: message, kind: .warning)
+                SecondaryButton(title: "Try Again", systemImage: "arrow.clockwise") { vm.online.retry() }
+            case .results(let found):
+                let exercises = vm.onlineExercises(from: found, store: workouts)
+                if exercises.isEmpty {
+                    Text("Nothing more found online for this search.").wtSecondaryText()
+                } else {
+                    ForEach(exercises) { row($0) }
+                    Text("Exercises and pictures from wger.de (Creative Commons). The author is shown with each exercise.")
+                        .font(.footnote)
+                        .foregroundStyle(WTColor.textSecondary)
+                }
+            }
+        }
+    }
+
+    /// The whole left part (box and picture) ticks the exercise; the rest opens its instructions.
+    private func row(_ exercise: Exercise) -> some View {
+        let isSelected = vm.selectedIDs.contains(exercise.id)
+        return WTCard(padding: 12) {
+            HStack(spacing: WTSpace.m) {
+                Button {
+                    vm.toggle(exercise.id)
+                } label: {
+                    HStack(spacing: WTSpace.s) {
+                        Image(systemName: isSelected ? "checkmark.square.fill" : "square")
+                            .font(.title2)
+                            .foregroundStyle(isSelected ? WTColor.orange : WTColor.textMuted)
+                            .frame(minWidth: 44, minHeight: 52)
+                        PictureTile(url: exercise.imageURL, systemName: exercise.muscleGroup.symbol)
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(isSelected ? "Deselect \(exercise.name)" : "Select \(exercise.name)")
+
+                Button {
+                    router.push(.workout(.exerciseDetails(exerciseID: exercise.id)))
+                } label: {
+                    HStack {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(exercise.name)
+                                .font(.headline)
+                                .foregroundStyle(WTColor.textPrimary)
+                                .multilineTextAlignment(.leading)
+                            Text(exercise.summary).wtSecondaryText()
+                        }
+                        Spacer(minLength: 4)
+                        Image(systemName: "chevron.right")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(WTColor.textMuted)
+                    }
+                    .frame(minHeight: 52)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            }
         }
     }
 }

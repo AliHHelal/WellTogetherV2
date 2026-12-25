@@ -33,9 +33,12 @@ struct ExerciseDetailsView: View {
     var body: some View {
         WTScreen(title: exercise?.name ?? "Exercise Details", subtitle: "Exercise instructions & sets") {
             if let exercise {
+                if let imageURL = exercise.imageURL {
+                    PictureBanner(url: imageURL, showsWholePicture: true, accessibilityLabel: "Picture of \(exercise.name)")
+                }
                 WTCard {
                     HStack(spacing: WTSpace.m) {
-                        IconTile(systemName: "figure.strengthtraining.functional", tint: WTColor.orange)
+                        IconTile(systemName: exercise.muscleGroup.symbol, tint: WTColor.orange)
                         VStack(alignment: .leading, spacing: 4) {
                             Text(exercise.name)
                                 .font(.headline)
@@ -43,7 +46,7 @@ struct ExerciseDetailsView: View {
                             HStack(spacing: WTSpace.s) {
                                 StatusPill(text: exercise.muscleGroup.rawValue, tint: WTColor.blue)
                                 StatusPill(text: exercise.equipment.title, tint: WTColor.textSecondary)
-                                StatusPill(text: exercise.level.title, tint: WTColor.orangeText)
+                                if !exercise.isOnline { StatusPill(text: exercise.level.title, tint: WTColor.orangeText) }
                             }
                         }
                     }
@@ -63,6 +66,10 @@ struct ExerciseDetailsView: View {
                             }
                         }
                     }
+                }
+
+                if let credit = exercise.credit {
+                    Text(credit).font(.footnote).foregroundStyle(WTColor.textSecondary)
                 }
 
                 InlineMessage(

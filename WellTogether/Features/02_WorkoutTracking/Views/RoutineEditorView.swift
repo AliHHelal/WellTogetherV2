@@ -33,7 +33,10 @@ struct RoutineEditorView: View {
         .safeAreaInset(edge: .bottom) {
             WTBottomBar {
                 PrimaryButton(title: "Save Routine") {
-                    if vm.save(into: plans, unit: settings.weightUnit) { router.pop() }
+                    if vm.save(into: plans, unit: settings.weightUnit) {
+                        router.confirm("Routine saved")
+                        router.pop()
+                    }
                 }
                 LinkButton(title: "Cancel", action: leave)
             }
@@ -77,7 +80,7 @@ struct RoutineEditorView: View {
         Menu {
             ForEach(MuscleGroup.allCases) { group in
                 Menu(group.rawValue) {
-                    ForEach(workouts.exercises.filter { $0.muscleGroup == group }) { exercise in
+                    ForEach(workouts.allExercises.filter { $0.muscleGroup == group }) { exercise in
                         Button(exercise.name) { vm.add(exercise, unit: settings.weightUnit) }
                     }
                 }
