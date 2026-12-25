@@ -28,19 +28,26 @@ struct ChallengesDashboardView: View {
     @Environment(ChallengeStore.self) private var store
     @Environment(NotificationStore.self) private var notifications
     @Environment(Router.self) private var router
+    @Environment(AppEnvironment.self) private var env
+    @Environment(BlockStore.self) private var blocks
     @State private var filter: Filter = .all
 
     var body: some View {
-        WTScreen(title: "Challenges", subtitle: "Compete with friends. Everyone joins by invitation.") {
+        WTScreen(title: "Challenges", subtitle: "Compete with friends or join an open challenge.") {
             VStack(alignment: .leading, spacing: WTSpace.m) {
                 FilterChips(options: Filter.allCases, selection: $filter) { $0.rawValue }
+
+                NavRow(systemImage: "magnifyingglass", tint: WTColor.blue, title: "Find Challenges",
+                       subtitle: "Open challenges and ones your friends share") {
+                    router.push(.challenges(.discover))
+                }
 
                 if visibleCount == 0 {
                     EmptyStateView(systemImage: "trophy",
                                    title: emptyTitle,
-                                   message: "Tap Create Challenge to start one with your friends.")
+                                   message: "Start one with your friends, or find one to join.")
                 } else {
-                    section("Invitations", challenges: store.challenges(with: .invited), show: filter == .all || filter == .invited)
+                    section("Invitations", challenges: invitations, show: filter == .all || filter == .invited)
                     section("Active", challenges: store.challenges(with: .active), show: filter == .all || filter == .active)
                     section("Completed", challenges: store.challenges(with: .completed), show: filter == .all || filter == .completed)
                 }
@@ -56,17 +63,23 @@ struct ChallengesDashboardView: View {
         .wtBackPill("Home Dashboard")
         .task {
             store.completeFinishedChallenges()
-            store.announceInvitations(to: notifications)
+            store.announceInvitations(to: notifications, isBlocked: blocks.isBlocked)
+            store.announceDeadlines(to: notifications)
+            env.refreshBadges()
         }
     }
 
     // MARK: Pieces
 
+    private var invitations: [Challenge] {
+        store.challenges(with: .invited).filter { !blocks.isBlocked($0.hostID) }
+    }
+
     private var visibleCount: Int {
         switch filter {
-        case .all: return store.challenges.count
+        case .all: return invitations.count + store.activeCount + store.challenges(with: .completed).count
         case .active: return store.activeCount
-        case .invited: return store.invitedCount
+        case .invited: return invitations.count
         case .completed: return store.challenges(with: .completed).count
         }
     }

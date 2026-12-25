@@ -1,6 +1,6 @@
 import SwiftUI
 
-// Achievement History — Feature 8 · OWNER: Ali Hussain
+// Achievement History — Feature 8 · OWNER: Hussain Ibrahim
 // Design: Figma "Achievement History" (17:4426) · design document page 57.
 //
 // A chronological list of earned badges. Incomplete badges stay on the dashboard.

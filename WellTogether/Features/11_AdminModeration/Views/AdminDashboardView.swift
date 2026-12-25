@@ -104,7 +104,7 @@ struct AdminDashboardView: View {
     private var navigationRows: some View {
         VStack(spacing: WTSpace.s) {
             NavRow(systemImage: "person.2.badge.gearshape.fill", tint: WTColor.blue, title: "User Management",
-                   subtitle: "Search accounts and suspend with a reason") {
+                   subtitle: "Search accounts, suspend or lift a suspension") {
                 router.push(.admin(.userManagement))
             }
             NavRow(systemImage: "clock.arrow.circlepath", tint: WTColor.textSecondary, title: "Moderation History",

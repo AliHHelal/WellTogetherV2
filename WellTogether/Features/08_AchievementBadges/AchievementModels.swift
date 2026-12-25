@@ -1,7 +1,7 @@
 import Foundation
 
 // ┌──────────────────────────────────────────────────────────────────────────┐
-// │ Achievement Badges — models + catalogue.  OWNER: Ali Hussain (Feature 8) │
+// │ Achievement Badges — models + catalogue.  OWNER: Hussain Ibrahim (F8)    │
 // │                                                                          │
 // │ Badges are RULE-BASED: each one watches a single number (a BadgeMetric)  │
 // │ and unlocks when it reaches `target`. The numbers come from the other    │
@@ -43,6 +43,28 @@ struct BadgeDefinition: Identifiable, Hashable {
     let target: Int
     /// Completes "1 of 3 ___", e.g. "sessions this week".
     let unit: String
+    /// Points towards the member's level: harder badges are worth more.
+    var points: Int = 10
+}
+
+/// The reward for collecting badges. A level is worked out from the points of earned badges, so it never needs saving.
+struct AchievementLevel: Identifiable, Hashable {
+    let number: Int
+    let title: String
+    let minPoints: Int
+    var id: Int { number }
+
+    static let all: [AchievementLevel] = [
+        AchievementLevel(number: 1, title: "Starter", minPoints: 0),
+        AchievementLevel(number: 2, title: "Regular", minPoints: 30),
+        AchievementLevel(number: 3, title: "Committed", minPoints: 80),
+        AchievementLevel(number: 4, title: "Strong", minPoints: 160),
+        AchievementLevel(number: 5, title: "Champion", minPoints: 260),
+    ]
+
+    static func current(points: Int) -> AchievementLevel { all.last { $0.minPoints <= points } ?? all[0] }
+    /// nil at the top level.
+    static func next(points: Int) -> AchievementLevel? { all.first { $0.minPoints > points } }
 }
 
 enum BadgeCatalog {
@@ -54,7 +76,7 @@ enum BadgeCatalog {
         BadgeDefinition(id: "streak_7", title: "7-Day Streak", symbol: "flame.fill",
                         summary: "Active 7 days in a row",
                         howToEarn: "Complete the Daily Wellness Check-In 7 days in a row.",
-                        metric: .checkInStreak, target: 7, unit: "days in a row"),
+                        metric: .checkInStreak, target: 7, unit: "days in a row", points: 20),
         BadgeDefinition(id: "hydration_hero", title: "Hydration Hero", symbol: "drop.fill",
                         summary: "Hit water goal 5 days",
                         howToEarn: "Reach your daily water target on 5 different days.",
@@ -70,11 +92,35 @@ enum BadgeCatalog {
         BadgeDefinition(id: "rested", title: "Rested Regular", symbol: "moon.stars.fill",
                         summary: "Hit sleep goal 10 days",
                         howToEarn: "Reach your nightly sleep target on 10 different days.",
-                        metric: .sleepDaysMet, target: 10, unit: "days"),
+                        metric: .sleepDaysMet, target: 10, unit: "days", points: 20),
         BadgeDefinition(id: "workout_regular", title: "Workout Regular", symbol: "bolt.fill",
                         summary: "Ten sessions logged",
                         howToEarn: "Save 10 workouts in total.",
-                        metric: .workoutsTotal, target: 10, unit: "workouts saved"),
+                        metric: .workoutsTotal, target: 10, unit: "workouts saved", points: 20),
+        BadgeDefinition(id: "workout_50", title: "Fifty Strong", symbol: "dumbbell.fill",
+                        summary: "Fifty sessions logged",
+                        howToEarn: "Save 50 workouts in total.",
+                        metric: .workoutsTotal, target: 50, unit: "workouts saved", points: 50),
+        BadgeDefinition(id: "streak_30", title: "30-Day Streak", symbol: "calendar",
+                        summary: "Active 30 days in a row",
+                        howToEarn: "Complete the Daily Wellness Check-In 30 days in a row.",
+                        metric: .checkInStreak, target: 30, unit: "days in a row", points: 50),
+        BadgeDefinition(id: "steps_10k", title: "10,000 Steps", symbol: "figure.walk",
+                        summary: "10,000 steps in one day",
+                        howToEarn: "Log at least 10,000 steps in a single day.",
+                        metric: .bestDaySteps, target: 10_000, unit: "steps in a day", points: 20),
+        BadgeDefinition(id: "challenge_finisher", title: "Challenge Finisher", symbol: "flag.checkered",
+                        summary: "Finished a challenge",
+                        howToEarn: "Take part in a friend challenge until it ends.",
+                        metric: .challengesFinished, target: 1, unit: "challenges finished"),
+        BadgeDefinition(id: "challenge_regular", title: "Challenge Regular", symbol: "repeat",
+                        summary: "Five challenges finished",
+                        howToEarn: "Take part in 5 challenges until they end.",
+                        metric: .challengesFinished, target: 5, unit: "challenges finished", points: 30),
+        BadgeDefinition(id: "challenge_winner", title: "Challenge Winner", symbol: "trophy.fill",
+                        summary: "First place in a challenge",
+                        howToEarn: "Finish first in a challenge with at least one other person.",
+                        metric: .challengesWon, target: 1, unit: "challenges won", points: 30),
         BadgeDefinition(id: "food_logger", title: "Food Logger", symbol: "fork.knife",
                         summary: "Meals logged on 7 days",
                         howToEarn: "Log at least one meal on 7 different days.",
@@ -111,7 +157,9 @@ struct BadgeStatus: Identifiable, Hashable {
     var remaining: Int { max(0, badge.target - current) }
 
     /// "1 of 3 sessions this week"
-    var progressText: String { "\(capped) of \(badge.target) \(badge.unit)" }
+    var progressText: String {
+        "\(Format.number(Double(capped))) of \(Format.number(Double(badge.target))) \(badge.unit)"
+    }
 }
 
 enum BadgeFilter: String, CaseIterable, Hashable {

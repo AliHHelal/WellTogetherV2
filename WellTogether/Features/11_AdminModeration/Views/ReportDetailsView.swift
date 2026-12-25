@@ -31,6 +31,7 @@ struct ReportDetailsView: View {
 
     @Environment(ModerationStore.self) private var store
     @Environment(Router.self) private var router
+    @Environment(NotificationStore.self) private var notifications
     @State private var viewModel = ReportDetailsViewModel()
 
     var body: some View {
@@ -91,7 +92,7 @@ struct ReportDetailsView: View {
                     confirmTitle: "Confirm Decision",
                     cancelTitle: "Go Back",
                     onConfirm: {
-                        if vm.confirm(report: report, into: store) {
+                        if vm.confirm(report: report, into: store, notifications: notifications) {
                             router.popTo(.admin(.reportedContent))
                         }
                     },
@@ -137,7 +138,7 @@ struct ReportDetailsView: View {
                     }
                 }
             }
-            Text("The reporter's identity is not shown. Opening this report does not remove anything.")
+            Text("The reporter's identity is not shown. Opening this report does not remove anything. The reporter is told the outcome, not your reason.")
                 .font(.footnote).foregroundStyle(WTColor.textSecondary)
         }
     }

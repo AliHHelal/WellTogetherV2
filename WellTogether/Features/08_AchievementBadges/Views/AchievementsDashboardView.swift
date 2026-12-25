@@ -1,6 +1,6 @@
 import SwiftUI
 
-// Achievements Dashboard — Feature 8 · OWNER: Ali Hussain
+// Achievements Dashboard — Feature 8 · OWNER: Hussain Ibrahim
 // Design: Figma "Achievements Dashboard" (17:4130) · design document page 55.
 //
 // A readable list that separates unlocked badges from progress toward locked ones.
@@ -21,6 +21,8 @@ struct AchievementsDashboardView: View {
 
         WTScreen(title: "Achievements") {
             VStack(alignment: .leading, spacing: WTSpace.m) {
+                LevelCard(points: achievements.points(inputs: env.badgeInputs)) { router.push(.achievements(.levels)) }
+
                 FilterChips(options: BadgeFilter.allCases, selection: $store.dashboardFilter) { $0.rawValue }
 
                 if filter != .locked {
@@ -35,7 +37,7 @@ struct AchievementsDashboardView: View {
                 }
 
                 if filter != .unlocked {
-                    SectionLabel("Locked").padding(.top, filter == .all ? WTSpace.xs : 0)
+                    SectionLabel("Locked (\(locked.count))").padding(.top, filter == .all ? WTSpace.xs : 0)
                     if locked.isEmpty {
                         InlineMessage(text: "You've unlocked every badge. Nice work!", kind: .success)
                     }
@@ -51,6 +53,7 @@ struct AchievementsDashboardView: View {
             }
         }
         .wtBackPill("Home Dashboard")
+        .task { env.refreshBadges() }
     }
 
     private func open(_ status: BadgeStatus) {

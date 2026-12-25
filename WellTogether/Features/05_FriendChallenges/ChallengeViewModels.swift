@@ -30,6 +30,13 @@ extension Challenge {
     var dateRangeText: String { "\(startDate.dayMonth) – \(endDate.dayMonth)" }
 }
 
+enum ChallengeFormat {
+    /// A number for a text field, with no thousands separator ("70000"). "70,000" would be read back as 70.
+    static func field(_ value: Double) -> String {
+        value == value.rounded() ? String(Int(value)) : String(format: "%.1f", value)
+    }
+}
+
 enum ChallengeNames {
     /// "You" for the signed-in member, otherwise the name from the people directory.
     static func display(_ memberID: String, social: SocialStore) -> String {
@@ -44,12 +51,16 @@ enum ChallengeNames {
 final class CreateChallengeViewModel {
     var name = ""
     private(set) var type: ChallengeType = .steps
-    var targetText = Format.number(ChallengeType.steps.defaultTarget)
+    var targetText = ChallengeFormat.field(ChallengeType.steps.defaultTarget)
     var startDate = Date().startOfDay
     var endDate = Date().startOfDay.daysAgo(-6)
     var visibility: ChallengeVisibility = .inviteOnly
     private(set) var showErrors = false
     private var loaded = false
+    /// False when others already logged progress on the challenge being edited.
+    private(set) var canChangeTarget = true
+    /// False when the challenge being edited has started.
+    private(set) var canChangeStart = true
 
     static let maxNameLength = 40
     static let maxTarget = 1_000_000.0
@@ -57,7 +68,7 @@ final class CreateChallengeViewModel {
     func setType(_ new: ChallengeType) {
         guard new != type else { return }
         type = new
-        targetText = Format.number(new.defaultTarget)
+        targetText = ChallengeFormat.field(new.defaultTarget)
     }
 
     /// Restores the form when the member comes back from Invite Friends with the draft still saved.
@@ -67,10 +78,34 @@ final class CreateChallengeViewModel {
         guard let draft = store.draft else { return }
         name = draft.name
         type = draft.type
-        targetText = Format.number(draft.targetPerParticipant, decimals: 1)
+        targetText = ChallengeFormat.field(draft.targetPerParticipant)
         startDate = draft.startDate
         endDate = draft.endDate
         visibility = draft.visibility
+    }
+
+    /// Fills the form from one of my active challenges. Returns false when it can't be edited.
+    func load(editing challengeID: String, from store: ChallengeStore) -> Bool {
+        guard !loaded else { return true }
+        guard let challenge = store.challenge(id: challengeID), challenge.hostID == ChallengeStore.meID,
+              challenge.status == .active else { return false }
+        loaded = true
+        name = challenge.name
+        type = challenge.type ?? .steps
+        targetText = ChallengeFormat.field(challenge.targetPerParticipant)
+        startDate = challenge.startDate
+        endDate = challenge.endDate
+        visibility = challenge.visibility
+        canChangeTarget = store.canChangeTarget(of: challenge)
+        canChangeStart = challenge.startDate.startOfDay > Date().startOfDay
+        return true
+    }
+
+    /// Validates and saves an edited challenge.
+    func saveEdit(of challengeID: String, into store: ChallengeStore) -> Bool {
+        showErrors = true
+        guard isValid, let draft = makeDraft() else { return false }
+        return store.update(challengeID, with: draft)
     }
 
     // MARK: Validation
@@ -93,28 +128,34 @@ final class CreateChallengeViewModel {
 
     var dateError: String? {
         guard showErrors else { return nil }
-        return endDate.startOfDay > startDate.startOfDay ? nil : "The end date must be after the start date."
+        if endDate.startOfDay <= startDate.startOfDay { return "The end date must be after the start date." }
+        return endDate.startOfDay >= Date().startOfDay ? nil : "The end date can't be in the past."
     }
 
     var isValid: Bool {
         let trimmed = name.trimmingCharacters(in: .whitespaces)
         guard !trimmed.isEmpty, trimmed.count <= Self.maxNameLength else { return false }
         guard let value = Format.parse(targetText), value > 0, value <= Self.maxTarget else { return false }
-        return endDate.startOfDay > startDate.startOfDay
+        return endDate.startOfDay > startDate.startOfDay && endDate.startOfDay >= Date().startOfDay
     }
 
-    /// Validates and keeps the draft in the store. Returns true when the member may continue to Invite Friends.
-    @discardableResult
-    func saveDraft(into store: ChallengeStore) -> Bool {
-        showErrors = true
-        guard isValid, let target = Format.parse(targetText) else { return false }
-        store.draft = ChallengeDraft(
+    private func makeDraft() -> ChallengeDraft? {
+        guard let target = Format.parse(targetText) else { return nil }
+        return ChallengeDraft(
             name: name.trimmingCharacters(in: .whitespaces),
             type: type,
             targetPerParticipant: target,
             startDate: startDate.startOfDay,
             endDate: endDate.startOfDay,
             visibility: visibility)
+    }
+
+    /// Validates and keeps the draft in the store. Returns true when the member may continue to Invite Friends.
+    @discardableResult
+    func saveDraft(into store: ChallengeStore) -> Bool {
+        showErrors = true
+        guard isValid, let draft = makeDraft() else { return false }
+        store.draft = draft
         return true
     }
 

@@ -3,7 +3,7 @@ import Observation
 
 // ┌──────────────────────────────────────────────────────────────────────────┐
 // │ AchievementStore — remembers WHEN each badge was earned.                 │
-// │ OWNER: Ali Hussain (Feature 8)                                           │
+// │ OWNER: Hussain Ibrahim (Feature 8)                                       │
 // │                                                                          │
 // │ Progress is always derived live from `AppEnvironment.badgeInputs`.       │
 // │ After you save something that could unlock a badge (workout, post, …)    │
@@ -60,6 +60,11 @@ final class AchievementStore {
         statuses(inputs: inputs)
             .filter { $0.isEarned }
             .sorted { ($0.earnedDate ?? .distantPast) > ($1.earnedDate ?? .distantPast) }
+    }
+
+    /// Points from earned badges (decides the level).
+    func points(inputs: BadgeInputs) -> Int {
+        statuses(inputs: inputs).filter(\.isEarned).reduce(0) { $0 + $1.badge.points }
     }
 
     // MARK: Writing

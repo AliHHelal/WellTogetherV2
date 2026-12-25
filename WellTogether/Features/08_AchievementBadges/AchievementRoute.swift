@@ -6,12 +6,14 @@ enum AchievementRoute: FeatureRoute {
     case dashboard
     case badgeDetails(badgeID: String)
     case history
+    case levels
 
     @ViewBuilder var destination: some View {
         switch self {
         case .dashboard: AchievementsDashboardView()
         case .badgeDetails(let badgeID): BadgeDetailsView(badgeID: badgeID)
         case .history: AchievementHistoryView()
+        case .levels: AchievementLevelsView()
         }
     }
 
@@ -20,6 +22,7 @@ enum AchievementRoute: FeatureRoute {
             .dashboard,
             .badgeDetails(badgeID: "first_workout"),
             .history,
+            .levels,
         ]
     }
 }

@@ -57,13 +57,15 @@ enum ChallengeType: String, Codable, CaseIterable, Identifiable, Hashable {
 enum ChallengeVisibility: String, Codable, CaseIterable, Identifiable, Hashable {
     case inviteOnly = "Invite only"
     case friendsOnly = "Friends"
+    case open = "Open"
 
     var id: String { rawValue }
 
     var explanation: String {
         switch self {
         case .inviteOnly: return "Only the friends you invite can see and join."
-        case .friendsOnly: return "Your friends can see this challenge. They still need an invitation to join."
+        case .friendsOnly: return "Your friends can find this challenge and join it without an invitation."
+        case .open: return "Any member can find this challenge and join it."
         }
     }
 }
@@ -110,13 +112,18 @@ struct RankedEntry: Identifiable, Hashable {
 final class ChallengeStore {
     static let meID = "me"
 
+    /// Challenges the member hosts, joined, finished or is invited to.
     private(set) var challenges: [Challenge]
+    /// Running challenges by other people that the member could join (Find Challenges). Not theirs yet.
+    private(set) var joinable: [Challenge]
     /// The challenge being set up between Create Challenge and Invite Friends (not saved until invites are sent).
     var draft: ChallengeDraft?
 
     private static let key = "challenges.v1"
+    private static let joinableKey = "challenges.joinable"
 
     init() {
+        joinable = Persistence.load([Challenge].self, key: Self.joinableKey) ?? ChallengeSeed.joinable()
         if let saved = Persistence.load([Challenge].self, key: Self.key) {
             challenges = saved
         } else {
@@ -128,7 +135,23 @@ final class ChallengeStore {
 
     // MARK: Lookups
 
-    func challenge(id: String) -> Challenge? { challenges.first { $0.id == id } }
+    func challenge(id: String) -> Challenge? {
+        challenges.first { $0.id == id } ?? joinable.first { $0.id == id }
+    }
+
+    /// What Find Challenges lists: open to everyone, or a friend's challenge shared with friends. Ending soonest first.
+    func joinableChallenges(friendIDs: Set<String>) -> [Challenge] {
+        joinable.filter { challenge in
+            challenge.endDate.startOfDay >= Date().startOfDay
+                && (challenge.visibility == .open || (challenge.visibility == .friendsOnly && friendIDs.contains(challenge.hostID)))
+        }
+        .sorted { $0.endDate < $1.endDate }
+    }
+
+    func isJoinable(_ challengeID: String) -> Bool { joinable.contains { $0.id == challengeID } }
+
+    /// The target can only change while nobody has logged progress, so everyone competes on the same terms.
+    func canChangeTarget(of challenge: Challenge) -> Bool { challenge.totals.values.allSatisfy { $0 == 0 } }
 
     func challenges(with status: Challenge.Status) -> [Challenge] {
         challenges.filter { $0.status == status }.sorted { $0.endDate > $1.endDate }
@@ -275,12 +298,94 @@ final class ChallengeStore {
 
     /// Posts one notification per invitation the member has not been told about yet
     /// (NotificationStore ignores a repeat of the same title for the same challenge).
-    func announceInvitations(to notifications: NotificationStore) {
-        for challenge in challenges where challenge.status == .invited {
+    func announceInvitations(to notifications: NotificationStore, isBlocked: (String) -> Bool = { _ in false }) {
+        for challenge in challenges where challenge.status == .invited && !isBlocked(challenge.hostID) {
             notifications.add(AppNotification(
                 kind: .challengeUpdate,
                 title: "Challenge invitation",
                 body: "\(host(of: challenge)) invited you to \(challenge.name).",
+                targetID: challenge.id))
+        }
+    }
+
+    // MARK: Join / leave
+
+    /// Joins an open challenge with a total of 0.
+    @discardableResult
+    func join(_ challengeID: String, notifications: NotificationStore) -> Bool {
+        guard let index = joinable.firstIndex(where: { $0.id == challengeID }),
+              joinable[index].endDate.startOfDay >= Date().startOfDay else { return false }
+        var challenge = joinable.remove(at: index)
+        challenge.status = .active
+        challenge.totals[Self.meID] = 0
+        challenges.append(challenge)
+        persist()
+        notifications.add(AppNotification(
+            kind: .challengeUpdate,
+            title: "You joined \(challenge.name)",
+            body: "Log your progress to climb the leaderboard.",
+            targetID: challenge.id))
+        return true
+    }
+
+    /// Leaves an active challenge. The member's total is removed from the leaderboard. Hosts cancel instead.
+    @discardableResult
+    func leave(_ challengeID: String) -> Bool {
+        guard let index = challenges.firstIndex(where: { $0.id == challengeID }),
+              challenges[index].status == .active, challenges[index].hostID != Self.meID,
+              challenges[index].totals[Self.meID] != nil else { return false }
+        var challenge = challenges.remove(at: index)
+        challenge.totals[Self.meID] = nil
+        if challenge.visibility != .inviteOnly { joinable.append(challenge) }   // can be joined again
+        persist()
+        return true
+    }
+
+    // MARK: Host: edit / cancel
+
+    /// Changes one of my active challenges. The type and target are kept once anyone has logged progress,
+    /// and the start date is kept once the challenge has started.
+    @discardableResult
+    func update(_ challengeID: String, with draft: ChallengeDraft) -> Bool {
+        guard let index = challenges.firstIndex(where: { $0.id == challengeID }),
+              challenges[index].hostID == Self.meID, challenges[index].status == .active,
+              draft.endDate.startOfDay >= Date().startOfDay else { return false }
+        challenges[index].name = draft.name
+        challenges[index].visibility = draft.visibility
+        challenges[index].endDate = draft.endDate.startOfDay
+        if challenges[index].startDate.startOfDay > Date().startOfDay {
+            challenges[index].startDate = draft.startDate.startOfDay
+        }
+        if canChangeTarget(of: challenges[index]) {
+            challenges[index].typeName = draft.type.rawValue
+            challenges[index].unit = draft.type.unit
+            challenges[index].targetPerParticipant = draft.targetPerParticipant
+        }
+        persist()
+        return true
+    }
+
+    /// Deletes one of my active challenges for everyone. No results are kept and no badge is earned.
+    @discardableResult
+    func cancel(_ challengeID: String) -> Bool {
+        guard let challenge = challenges.first(where: { $0.id == challengeID }),
+              challenge.hostID == Self.meID, challenge.status == .active else { return false }
+        challenges.removeAll { $0.id == challengeID }
+        persist()
+        return true
+    }
+
+    // MARK: Reminders
+
+    /// One reminder on the day before a challenge ends and one on its last day.
+    func announceDeadlines(to notifications: NotificationStore) {
+        for challenge in challenges where challenge.status == .active && challenge.totals[Self.meID] != nil {
+            let days = Calendar.current.dateComponents([.day], from: Date().startOfDay, to: challenge.endDate.startOfDay).day ?? 99
+            guard days == 0 || days == 1 else { continue }
+            notifications.add(AppNotification(
+                kind: .challengeUpdate,
+                title: days == 0 ? "\(challenge.name) ends today" : "\(challenge.name) ends tomorrow",
+                body: "Add your last progress before the standings are final.",
                 targetID: challenge.id))
         }
     }
@@ -353,6 +458,7 @@ final class ChallengeStore {
 
     private func persist() {
         Persistence.save(challenges, key: Self.key)
+        Persistence.save(joinable, key: Self.joinableKey)
     }
 }
 
@@ -363,6 +469,22 @@ enum ChallengeSeed {
     static let hostNames: [String: String] = [
         "u-omar": "Omar Ali", "u-sara": "Sara Khalid", "u-noor": "Noor Hasan",
     ]
+
+    /// Demo challenges by other people, for Find Challenges.
+    static func joinable() -> [Challenge] {
+        let now = Date()
+        return [
+            Challenge(id: "ch-7", name: "Move Every Day", typeName: ChallengeType.activeMinutes.rawValue, targetPerParticipant: 420,
+                      startDate: now.daysAgo(2), endDate: now.daysAgo(-11), hostID: "u-mariam", status: .active,
+                      totals: ["u-mariam": 55, "u-yousif": 40, "u-khalil": 20], unit: "min", visibility: .open),
+            Challenge(id: "ch-8", name: "100 km Month", typeName: ChallengeType.distance.rawValue, targetPerParticipant: 100,
+                      startDate: now.daysAgo(5), endDate: now.daysAgo(-24), hostID: "u-yousif", status: .active,
+                      totals: ["u-yousif": 18, "u-mariam": 12], unit: "km", visibility: .open),
+            Challenge(id: "ch-9", name: "Three Workouts Together", typeName: ChallengeType.workouts.rawValue, targetPerParticipant: 3,
+                      startDate: now.daysAgo(0), endDate: now.daysAgo(-6), hostID: "u-sara", status: .active,
+                      totals: ["u-sara": 0, "u-omar": 0], unit: "workouts", visibility: .friendsOnly),
+        ]
+    }
 
     static func challenges() -> [Challenge] {
         let now = Date()
