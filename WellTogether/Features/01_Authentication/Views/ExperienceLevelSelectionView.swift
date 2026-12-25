@@ -38,6 +38,9 @@ struct ExperienceLevelSelectionView: View {
                 if vm.levelError != nil {
                     InlineMessage(text: ExperienceLevelViewModel.selectLevelMessage, kind: .error)
                 }
+                if let error = vm.saveError {
+                    InlineMessage(text: error, kind: .error)
+                }
                 if let goalError = vm.missingGoalError(session: session) {
                     InlineMessage(text: goalError, kind: .warning)
                 }
@@ -78,10 +81,12 @@ struct ExperienceLevelSelectionView: View {
         }
         .safeAreaInset(edge: .bottom) {
             WTBottomBar {
-                PrimaryButton(title: "Complete Setup") {
+                PrimaryButton(title: vm.isSaving ? "Saving…" : "Complete Setup", isEnabled: !vm.isSaving) {
                     let wasSignedIn = session.isSignedIn   // only when opened from the Developer menu
-                    if vm.complete(session: session, profile: profile), wasSignedIn {
-                        router.popToRoot()
+                    Task {
+                        if await vm.complete(session: session, profile: profile), wasSignedIn {
+                            router.popToRoot()
+                        }
                     }
                     // Otherwise RootView switches to the member Home tab.
                 }

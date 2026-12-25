@@ -3,25 +3,36 @@
 **Constraint:** Firebase **Spark** plan only, Cloudinary **Free** plan, no credit card, no Cloud Functions.
 
 ```
-View ─▶ ViewModel (@Observable, @MainActor) ─▶ Repository protocol ─▶ Demo…Repository (temporary fallback)
-                                                                   └▶ Firestore…Repository / Auth / Cloudinary
+View ─▶ ViewModel (@Observable, @MainActor) ─▶ Store (@Observable) ◀─▶ …CloudSync ◀─▶ CloudDatabase ─▶ Firestore
+                                                                        AuthService ─▶ Firebase Authentication
 ```
 
-* `BackendConfig.dataSource` picks `.demo` (in-app seed data) or `.firestore`. The default stays `.demo` until Firestore is tested;
-  then the demo repositories and seeds are deleted and the same data lives in Firestore (seed script).
-* No `GoogleService-Info.plist` (git-ignored) ⇒ the app still builds and runs in demo mode.
-* Development uses the Firebase Emulator Suite (`WT_USE_EMULATOR=1`), so day-to-day work spends none of the 50k reads / 20k writes per day.
+* **Views, view models and stores don't know about Firebase.** A change in a store appears on screen at once; the feature's `CloudSync`
+  sends it. When something changes in the database, `CloudSync` puts it in the store.
+* `Core/Cloud`: `CloudDatabase` and `AuthService` are protocols. Only `FirestoreDatabase` and `FirebaseAuthService` import Firebase.
+* `AppModel` gives every person who logs in new, empty stores, so nobody sees the previous person's data.
+* Inside the app the signed-in person has the id `me`; `CloudContext` translates it to the real id and back.
+* `BackendConfig.dataSource` is `.firestore` when `GoogleService-Info.plist` is in the build, otherwise `.demo` (sample data on the device).
+* Firestore keeps its own copy on the device, so the app works offline and sends changes later.
 
 ## Data model (Firestore, default database)
 
 | Path | Who can do what |
 |---|---|
-| `users/{uid}` (+ `goals`, `checkIns`, `workouts`, `meals`, `badges`, `notifications`, `preferences`) | owner read/write; assigned coach reads `workouts`; assigned advisor reads `meals`, `checkIns`, `goals`; admin reads only the top-level user doc |
-| `publicProfiles/{uid}` | any signed-in user reads; owner writes; `avatar.url` must be on our Cloudinary cloud |
-| `friendRequests/{from_to}`, `friendships/{a_b}` | sender creates; recipient accepts; friendship created in the same batch as the acceptance |
-| `assignments/{staff_member}` | admin only (script/console) |
-| `feedback`, `reports`, `moderationAudit` | staff / reporter / admin as in `firestore.rules` (audit log is append-only) |
-| `exercises`, `foods`, `catalogMeta` | read-only for clients; seeded by `backend/scripts/seed.mjs` |
+| `users/{uid}` | owner reads and writes; admin reads. Nobody can write `role` |
+| `users/{uid}/` `workouts` `routines` `schedule` | owner; assigned coach reads, and adds plans |
+| `users/{uid}/` `meals` `foods` `goals` `checkIns` | owner; assigned advisor reads |
+| `users/{uid}/` `exercises` `activity` `badges` `preferences` | owner. Coach reads the weekly target, advisor reads and sets the nutrition targets |
+| `users/{uid}/notifications` | owner; others can only add one, unless they are blocked |
+| `publicProfiles/{uid}` | everyone signed in reads; owner writes |
+| `friendRequests/{from_to}`, `friendships/{a_b}` | the two people; only the person who was asked can accept |
+| `posts`, `groups/{id}/posts` | public, the author's friends, or the group's members; people change only their own post, like and comment |
+| `groups`, `groupRequests` | everyone signed in sees groups; the host manages them; private groups need the host |
+| `challenges` | participants and invited people; each person changes only their own total |
+| `assignments`, `feedback` | the member and their coach or advisor |
+| `reports`, `moderationAudit`, `suspensions`, `removedContent` | members report; only admins decide; decisions can't be changed. A suspended member can't post |
+
+`firestore.rules` is the full definition, and `npm run test:rules` checks it.
 
 ## Roles
 
@@ -30,8 +41,16 @@ Auth **custom claim** `role` ∈ `member | fitnessCoach | advisor | admin` (miss
 
 ## Cloudinary
 
-Unsigned preset `WellTogether`; the app sends only `upload_preset` + `file`. Formats, transformation and folder are enforced by the
-preset, the client validates type/size/dimensions and re-encodes to a ≤1024 px JPEG (strips EXIF/GPS). Firestore stores `secure_url` + `public_id`.
+Unsigned preset `WellTogether`; the app sends only `upload_preset` + `file`. Formats, size and folder are enforced by the
+preset, the client validates type/size/dimensions and re-encodes to a ≤1024 px JPEG (strips EXIF/GPS). Firestore stores the picture's address.
+
+## Online services
+
+| Service | Used for | Key |
+|---|---|---|
+| wger.de | exercise search (`ExerciseLibraryService`) | none |
+| USDA FoodData Central | food search (`FoodLibraryService`) through `backend/ai-proxy` | Worker secret `FDC_API_KEY` |
+| OpenRouter free models | AI assistant through `backend/ai-proxy` | Worker secret `OPENROUTER_API_KEY` |
 
 ## Accepted limitations (no server)
 
@@ -43,11 +62,5 @@ preset, the client validates type/size/dimensions and re-encodes to a ≤1024 px
   (≈ 11:00 in Bahrain in winter).
 * Role changes need someone to run the admin script; users pick them up after their ID token refreshes.
 * No push notifications (needs a server); in-app inbox + local notifications only.
-* The AI Wellness Assistant is stubbed.
-
-## Open items when Feature 12 moves to Firestore (Stage 5)
-
-* `UserProfile.username` (Edit Profile / My Profile show `@handle`) is not in `users/{uid}` or `publicProfiles/{uid}` rules yet —
-  add `username` to the `hasOnly` lists (and a uniqueness approach: a `usernames/{name}` doc created in the same batch) before wiring it.
-* `AppSettings.notifyWorkoutReminders` is local only (it schedules a free local notification); the other notification flags are stored
-  in `users/{uid}/preferences`.
+* Usernames are not guaranteed to be unique.
+* The AI assistant and food search depend on free limits; the app says so and keeps working when they are reached.

@@ -15,13 +15,16 @@ final class ProfileStore {
     /// Set by Edit Profile so My Profile can show a "Profile saved" banner once.
     var justSaved = false
 
+    /// Online: sends the change to the database (AccountCloudSync).
+    @ObservationIgnored var onChange: (() -> Void)?
+
     private static let key = "profile"
 
     init() {
         if let saved = Persistence.load(UserProfile.self, key: Self.key) {
             profile = saved
         } else {
-            profile = ProfileStore.demoProfile
+            profile = Persistence.usesDemoData ? ProfileStore.demoProfile : AccountDocument(displayName: "", email: "").profile
         }
     }
 
@@ -40,7 +43,11 @@ final class ProfileStore {
     func save(_ updated: UserProfile) {
         profile = updated
         Persistence.save(updated, key: Self.key)
+        onChange?()
     }
+
+    /// Shows what the database has. Never sent back.
+    func apply(_ remote: UserProfile) { profile = remote }
 
     /// Called at the end of onboarding (Feature 1).
     func applyOnboarding(displayName: String? = nil,

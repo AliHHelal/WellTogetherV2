@@ -18,21 +18,28 @@ import UIKit
 ///         .wtBackPill("Home Dashboard")
 ///
 /// The swipe-back gesture keeps working (see `UINavigationController` extension below).
+/// The label is the title of the screen it returns to. `title` is only used until that screen has reported its title.
 struct WTBackPill: ViewModifier {
     let title: String
+    /// nil = go back one screen.
+    var action: (() -> Void)? = nil
     @Environment(Router.self) private var router
+    @State private var previousTitle: String?
+
+    private var label: String { previousTitle ?? title }
 
     func body(content: Content) -> some View {
         content
             .navigationBarBackButtonHidden(true)
+            .onAppear { previousTitle = router.previousTitle }
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     Button {
-                        router.pop()
+                        if let action { action() } else { router.pop() }
                     } label: {
                         HStack(spacing: 2) {
                             Image(systemName: "chevron.left").font(.footnote.weight(.semibold))
-                            Text(title).font(.footnote.weight(.medium)).lineLimit(1)
+                            Text(label).font(.footnote.weight(.medium)).lineLimit(1)
                         }
                         .foregroundStyle(WTColor.textSecondary)
                         .padding(.horizontal, 12)
@@ -40,16 +47,21 @@ struct WTBackPill: ViewModifier {
                         .wtGlass(radius: 99)
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel("Back to \(title)")
+                    .accessibilityLabel("Back to \(label)")
                 }
             }
     }
 }
 
 extension View {
-    /// Glass back pill in the navigation bar. `title` is the screen you go back to.
+    /// Glass back pill in the navigation bar.
     func wtBackPill(_ title: String) -> some View {
         modifier(WTBackPill(title: title))
+    }
+
+    /// The same pill for a screen that asks something first ("Discard your changes?").
+    func wtBackPill(_ title: String, action: @escaping () -> Void) -> some View {
+        modifier(WTBackPill(title: title, action: action))
     }
 }
 

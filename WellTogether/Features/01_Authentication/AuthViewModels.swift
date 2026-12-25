@@ -47,6 +47,18 @@ final class LoginViewModel {
         credentialsError = nil
         guard emailError == nil, passwordError == nil else { return nil }
 
+        if Persistence.isOnline {
+            isSubmitting = true
+            defer { isSubmitting = false }
+            do {
+                return try await session.logInOnline(email: email, password: password)
+            } catch {
+                password = ""
+                credentialsError = error.localizedDescription
+                return nil
+            }
+        }
+
         isSubmitting = true
         try? await Task.sleep(for: .milliseconds(350))   // brief "Signing in…" state, like a real request
         isSubmitting = false
@@ -94,6 +106,8 @@ final class SignUpViewModel {
     private(set) var showErrors = false
     private(set) var emailTaken = false
     private(set) var isSubmitting = false
+    /// A problem that isn't about one field (offline, too many attempts).
+    private(set) var submitError: String? = nil
 
     static let mismatchMessage = "Passwords do not match. Please re-enter them."
 
@@ -126,7 +140,7 @@ final class SignUpViewModel {
     var bannerError: String? {
         guard showErrors else { return nil }
         if !confirmPassword.isEmpty && !passwordsMatch { return Self.mismatchMessage }
-        return nil
+        return submitError
     }
 
     var consentError: String? {
@@ -139,14 +153,26 @@ final class SignUpViewModel {
     func toggleConsent() { acceptedTerms.toggle() }
 
     /// Creates a MEMBER account and starts onboarding. Returns true when onboarding should open.
-    func submit(session: SessionStore) -> Bool {
+    func submit(session: SessionStore) async -> Bool {
         showErrors = true
         emailTaken = false
+        submitError = nil
         guard nameError == nil, emailError == nil, passwordError == nil, confirmError == nil, consentError == nil else {
             return false
         }
         isSubmitting = true
         defer { isSubmitting = false }
+        if Persistence.isOnline {
+            do {
+                try await session.signUpOnline(displayName: displayName, email: email, password: password)
+                return true
+            } catch AuthFailure.emailTaken {
+                emailTaken = true
+            } catch {
+                submitError = error.localizedDescription
+            }
+            return false
+        }
         switch session.registerDemoMember(displayName: displayName, email: email, password: password) {
         case .created:
             return true
@@ -168,6 +194,7 @@ final class ForgotPasswordViewModel {
     private(set) var showErrors = false
     /// Set once the request is "sent". The same message is shown whether or not the address exists.
     private(set) var sentTo: String? = nil
+    private(set) var submitError: String? = nil
     private(set) var isSubmitting = false
 
     var emailError: String? {
@@ -176,13 +203,22 @@ final class ForgotPasswordViewModel {
         return AuthValidation.isValidEmail(email) ? nil : "Enter a valid email address."
     }
 
-    /// Deliberately does NOT look the address up: no account enumeration.
-    func submit() async {
+    /// Never says whether the address has an account.
+    func submit(session: SessionStore) async {
         showErrors = true
+        submitError = nil
         guard emailError == nil else { return }
         isSubmitting = true
-        try? await Task.sleep(for: .milliseconds(350))
-        isSubmitting = false
+        defer { isSubmitting = false }
+        if let online = session.online {
+            do { try await online.auth.sendPasswordReset(email: SessionStore.normalise(email)) }
+            catch {
+                submitError = error.localizedDescription
+                return
+            }
+        } else {
+            try? await Task.sleep(for: .milliseconds(350))
+        }
         sentTo = SessionStore.normalise(email)
     }
 
@@ -252,6 +288,9 @@ final class ExperienceLevelViewModel {
     private(set) var selected: ExperienceLevel?
     private(set) var showErrors = false
 
+    private(set) var isSaving = false
+    private(set) var saveError: String? = nil
+
     static let selectLevelMessage = "Select an experience level to continue."
 
     init(selected: ExperienceLevel?) {
@@ -305,9 +344,21 @@ final class ExperienceLevelViewModel {
 
     /// Saves the profile and signs the new member in. Returns false (and shows "Select a level") without a level,
     /// or if step 1 is somehow incomplete.
-    func complete(session: SessionStore, profile: ProfileStore) -> Bool {
+    func complete(session: SessionStore, profile: ProfileStore) async -> Bool {
         showErrors = true
-        guard let level = selected, let goal = session.onboardingDraft.goal else { return false }
+        saveError = nil
+        guard !isSaving, let level = selected, let goal = session.onboardingDraft.goal else { return false }
+        if Persistence.isOnline && !session.isSignedIn {
+            isSaving = true
+            defer { isSaving = false }
+            do {
+                try await session.finishOnboardingOnline(goal: goal, experience: level)
+                return true
+            } catch {
+                saveError = error.localizedDescription
+                return false
+            }
+        }
         let draft = session.onboardingDraft
         profile.applyOnboarding(displayName: session.pendingDisplayName,
                                 email: session.pendingEmail,

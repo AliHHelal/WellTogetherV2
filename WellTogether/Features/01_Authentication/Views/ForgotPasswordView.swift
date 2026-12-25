@@ -34,11 +34,9 @@ struct ForgotPasswordView: View {
                         systemImage: "envelope.fill",
                         title: "Check your email",
                         message: "If an account exists for \(email), we have sent reset instructions. For your privacy we never confirm whether an address is registered.")
-                    if BackendConfig.dataSource == .demo {
-                        InlineMessage(text: "Demo version: accounts are saved on this device only, so no email is really sent.", kind: .warning)
-                    }
                     LinkButton(title: "Use a different email") { vm.reset() }
                 } else {
+                    if let error = vm.submitError { InlineMessage(text: error, kind: .error) }
                     VStack(alignment: .leading, spacing: 6) {
                         Text("Reset your password").wtHeading()
                         Text("Enter your email. If an account exists, we will send reset instructions.")
@@ -50,7 +48,7 @@ struct ForgotPasswordView: View {
                         .textContentType(.username)
                         .autocorrectionDisabled()
                         .submitLabel(.send)
-                        .onSubmit { Task { await vm.submit() } }
+                        .onSubmit { Task { await vm.submit(session: session) } }
                 }
             }
         }
@@ -59,7 +57,7 @@ struct ForgotPasswordView: View {
                 if vm.sentTo == nil {
                     PrimaryButton(title: vm.isSubmitting ? "Sending…" : "Send Reset Instructions",
                                   isEnabled: !vm.isSubmitting) {
-                        Task { await vm.submit() }
+                        Task { await vm.submit(session: session) }
                     }
                     SecondaryButton(title: session.isSignedIn ? "Back to Account" : "Return to Login") { returnBack() }
                 } else {

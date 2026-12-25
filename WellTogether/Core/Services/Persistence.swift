@@ -1,17 +1,34 @@
 import Foundation
 
-/// Tiny JSON-in-UserDefaults helper used by stores that should survive app restarts.
-/// (Swap for SwiftData / a backend later — only the stores call this.)
+/// Tiny JSON-in-UserDefaults helper used by the stores.
+///
+/// Online (Firebase configured): the database holds everything, so only `deviceKeys` (small preferences)
+/// are kept here, separately for each account.
+/// Demo mode (no Firebase config in the build): everything is kept on the device.
 enum Persistence {
-    private static let prefix = "wt."
+    /// Set once at launch by `AppModel`.
+    static var isOnline = false
+    /// Firebase user id of the signed-in person. Keeps one person's preferences away from the next.
+    static var accountID: String?
+
+    /// Stores show their sample data only in demo mode.
+    static var usesDemoData: Bool { !isOnline }
+
+    private static let deviceKeys: Set<String> = [
+        "recommendations.hidden", "recommendations.ratings", "recommendations.sharesTotals",
+    ]
+
+    private static let root = "wt."
+    private static var prefix: String { isOnline ? "\(root)online.\(accountID ?? "none")." : root }
+    private static func isKept(_ key: String) -> Bool { !isOnline || deviceKeys.contains(key) }
 
     static func save<T: Encodable>(_ value: T, key: String) {
-        guard let data = try? JSONEncoder().encode(value) else { return }
+        guard isKept(key), let data = try? JSONEncoder().encode(value) else { return }
         UserDefaults.standard.set(data, forKey: prefix + key)
     }
 
     static func load<T: Decodable>(_ type: T.Type, key: String) -> T? {
-        guard let data = UserDefaults.standard.data(forKey: prefix + key) else { return nil }
+        guard isKept(key), let data = UserDefaults.standard.data(forKey: prefix + key) else { return nil }
         return try? JSONDecoder().decode(type, from: data)
     }
 
@@ -19,7 +36,7 @@ enum Persistence {
         UserDefaults.standard.removeObject(forKey: prefix + key)
     }
 
-    /// Wipes everything this app saved, except `keys`. Used by Delete Account and the Developer menu ("Reset local data").
+    /// Wipes everything saved for this mode / account, except `keys`. Used by Delete Account and the Developer menu.
     static func resetAll(keeping keys: Set<String> = []) {
         let kept = Set(keys.map { prefix + $0 })
         let defaults = UserDefaults.standard

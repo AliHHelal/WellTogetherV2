@@ -5,9 +5,9 @@ import FirebaseFirestore
 
 /// Where screens get their data from.
 ///
-/// - `.demo`: the in-app seed data (the original stores). This is the SAFE FALLBACK and the default
-///   until Firestore has been tested end to end on a Mac. It is deleted once Firestore is confirmed.
 /// - `.firestore`: the real Firebase project (Spark plan), or the local emulator in development.
+///   Used whenever `GoogleService-Info.plist` is in the build.
+/// - `.demo`: sample data kept on the device. Used when that file is missing, so a fresh clone still runs.
 enum DataSource: String {
     case demo
     case firestore
@@ -20,9 +20,8 @@ enum BackendConfig {
         Bundle.main.path(forResource: "GoogleService-Info", ofType: "plist") != nil
     }
 
-    /// Flip this (or set the `WT_DATA_SOURCE=firestore` environment variable in the Xcode scheme)
-    /// once the Firestore repositories are verified.
-    private static let defaultDataSource: DataSource = .demo
+    /// Set the `WT_DATA_SOURCE=demo` environment variable in the Xcode scheme to see the sample data anyway.
+    private static let defaultDataSource: DataSource = .firestore
 
     static var dataSource: DataSource {
         guard hasFirebaseConfig else { return .demo }

@@ -19,7 +19,7 @@ struct DevMenuView: View {
                         Text(BackendConfig.dataSource == .demo ? "Demo data (in-app)" : "Firebase")
                             .font(.headline).foregroundStyle(WTColor.textPrimary)
                         Text(BackendConfig.hasFirebaseConfig
-                             ? "Firebase config found. Set WT_DATA_SOURCE=firestore in the Xcode scheme to use Firestore."
+                             ? "Firebase config found, but WT_DATA_SOURCE=demo is set in the Xcode scheme."
                              : "No GoogleService-Info.plist in this build, so the app runs on demo data.")
                             .wtSecondaryText()
                         if BackendConfig.useEmulator {

@@ -12,5 +12,6 @@ OPENROUTER_MODEL = "openrouter/free"
 
 # Secrets are NOT stored here. Set them with `npx wrangler secret put <NAME>`:
 #   OPENROUTER_API_KEY   (required)
+#   FDC_API_KEY          (food search; free key from https://fdc.nal.usda.gov/api-key-signup)
 #   CLIENT_TOKEN         (optional, see src/index.js)
 # For `wrangler dev`, put them in .dev.vars (git-ignored), never in this file.

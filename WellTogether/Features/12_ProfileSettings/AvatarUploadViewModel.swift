@@ -6,7 +6,7 @@ import Observation
 // │ OWNER: Ali Hussain (Feature 12)                                          │
 // │                                                                          │
 // │ View → this ViewModel → MediaUploading (Cloudinary) + AvatarSaving       │
-// │ (Firestore, or local when running in demo mode).                         │
+// │ (the profile store, which is saved online).                              │
 // │                                                                          │
 // │ The view only does:  viewModel.upload(photoData)                         │
 // │ and reads `state` to show progress / success / an error message.         │
@@ -18,9 +18,9 @@ protocol AvatarSaving {
     func saveAvatar(url: URL, publicID: String) async throws
 }
 
-/// Demo mode: keep the URL in the local profile store.
+/// Saves the photo with the rest of the profile (online, AccountCloudSync sends it to the database).
 @MainActor
-struct LocalAvatarSaver: AvatarSaving {
+struct ProfileAvatarSaver: AvatarSaving {
     let profile: ProfileStore
 
     func saveAvatar(url: URL, publicID: String) async throws {
@@ -84,7 +84,7 @@ final class AvatarUploadViewModel {
                 try await saver.saveAvatar(url: media.secureURL, publicID: media.publicID)
                 state = .succeeded(media.secureURL)
             } catch {
-                state = .failed(message: "Your photo uploaded but couldn't be saved to your profile. Please try again.")
+                state = .failed(message: "Your photo uploaded but couldn't be saved. Please try again.")
             }
         }
     }
@@ -93,6 +93,12 @@ final class AvatarUploadViewModel {
         task?.cancel()
         task = nil
         if isBusy { state = .idle }
+    }
+
+    /// The photo picker could not hand over the chosen photo (for example an iCloud photo while offline).
+    func couldNotRead() {
+        guard !isBusy else { return }
+        state = .failed(message: "That photo couldn't be opened. Check your connection or choose another one.")
     }
 
     /// Call after the view has shown a success / error message.

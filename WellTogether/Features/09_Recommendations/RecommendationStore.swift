@@ -31,6 +31,9 @@ final class RecommendationStore {
         return RemoteAssistantService(endpoint: url, clientToken: AppConfig.aiClientToken)
     }()
 
+    /// Online: sends the change to the database (RecommendationCloudSync).
+    @ObservationIgnored var onChange: (() -> Void)?
+
     private static let key = "recommendations.preferences"
     private static let hiddenKey = "recommendations.hidden"
     private static let ratingsKey = "recommendations.ratings"
@@ -43,21 +46,25 @@ final class RecommendationStore {
         if let saved = Persistence.load(RecommendationPreferences.self, key: Self.key) {
             preferences = saved
         } else {
-            // Start from what the member told us in onboarding.
-            preferences = RecommendationPreferences(
-                goal: profile.fitnessGoal,
-                experience: profile.experience,
-                sessionMinutes: 30,
-                equipment: [.bodyweight, .dumbbells],
-                interests: Set(profile.wellnessPriorities.compactMap { priority -> WellnessInterest? in
-                    switch priority {
-                    case .hydration: return .hydration
-                    case .sleep: return .sleep
-                    case .mood: return .stress
-                    }
-                })
-            )
+            preferences = Self.starting(from: profile)
         }
+    }
+
+    /// Start from what the member told us in onboarding.
+    static func starting(from profile: UserProfile) -> RecommendationPreferences {
+        RecommendationPreferences(
+            goal: profile.fitnessGoal,
+            experience: profile.experience,
+            sessionMinutes: 30,
+            equipment: [.bodyweight, .dumbbells],
+            interests: Set(profile.wellnessPriorities.compactMap { priority -> WellnessInterest? in
+                switch priority {
+                case .hydration: return .hydration
+                case .sleep: return .sleep
+                case .mood: return .stress
+                }
+            })
+        )
     }
 
     // MARK: Preferences
@@ -66,7 +73,11 @@ final class RecommendationStore {
         if updated != preferences { showHidden() }
         preferences = updated
         Persistence.save(updated, key: Self.key)
+        onChange?()
     }
+
+    /// Shows what the database has. Never sent back.
+    func apply(_ remote: RecommendationPreferences) { preferences = remote }
 
     /// Suggestions for the current preferences. Pass `WorkoutStore.exercises`.
     func recommendations(exercises: [Exercise]) -> [Recommendation] {

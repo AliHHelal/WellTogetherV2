@@ -16,6 +16,7 @@ final class AppEnvironment {
     // Core
     let session: SessionStore
     let router: Router
+    let cloudStatus = CloudStatus()
 
     // Shared between features (Core/Stores)
     let plans: PlanStore
@@ -47,8 +48,8 @@ final class AppEnvironment {
     // Admin Moderation (11) — Hussain
     let moderation: ModerationStore
 
-    init() {
-        let session = SessionStore()
+    /// Online, the same session is kept when the stores are replaced for the next person.
+    init(session: SessionStore = SessionStore()) {
         self.session = session
         self.router = Router(session: session)
 
@@ -77,6 +78,9 @@ final class AppEnvironment {
         self.moderation = ModerationStore()
     }
 
+    /// Online: keeps the badges on the public profile up to date (AccountCloudSync).
+    @ObservationIgnored var onBadgesChecked: (() -> Void)?
+
     // MARK: Badges
 
     /// The numbers badge conditions are checked against. Add a metric here if you add a badge.
@@ -101,6 +105,8 @@ final class AppEnvironment {
     /// Re-checks badge conditions, remembers the earned date, and posts a notification for new badges.
     /// Call it after saving a workout, a check-in, a post, joining a group, etc.
     func refreshBadges() {
+        guard session.isSignedIn else { return }   // online: the data may still be loading
+        defer { onBadgesChecked?() }
         let newlyEarned = achievements.refresh(inputs: badgeInputs)
         for badge in newlyEarned {
             notifications.add(AppNotification(
@@ -142,6 +148,7 @@ extension View {
             .environment(env)
             .environment(env.session)
             .environment(env.router)
+            .environment(env.cloudStatus)
             .environment(env.plans)
             .environment(env.activity)
             .environment(env.blocks)

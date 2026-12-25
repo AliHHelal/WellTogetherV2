@@ -71,6 +71,7 @@ struct SettingsView: View {
             WTBottomBar {
                 PrimaryButton(title: "Save Preferences") {
                     vm.save(into: settingsStore)
+                    router.confirm("Settings saved")
                     router.pop()
                 }
                 SecondaryButton(title: "Log Out") { withAnimation(.easeOut(duration: 0.15)) { showLogoutConfirm = true } }

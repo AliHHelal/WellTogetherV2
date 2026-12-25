@@ -58,7 +58,7 @@
          </EnvironmentVariable>
          <EnvironmentVariable
             key = "WT_DATA_SOURCE"
-            value = "firestore"
+            value = "demo"
             isEnabled = "NO">
          </EnvironmentVariable>
       </EnvironmentVariables>

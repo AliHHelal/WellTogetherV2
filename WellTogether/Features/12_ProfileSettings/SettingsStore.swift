@@ -92,6 +92,9 @@ final class SettingsStore {
 
     private static let key = "settings"
 
+    /// Online: sends the change to the database (AccountCloudSync).
+    @ObservationIgnored var onChange: (() -> Void)?
+
     init() {
         settings = Persistence.load(AppSettings.self, key: Self.key) ?? AppSettings()
     }
@@ -99,7 +102,11 @@ final class SettingsStore {
     func save(_ updated: AppSettings) {
         settings = updated
         Persistence.save(updated, key: Self.key)
+        onChange?()
     }
+
+    /// Shows what the database has. Never sent back.
+    func apply(_ remote: AppSettings) { settings = remote }
 
     // MARK: Notification categories
 

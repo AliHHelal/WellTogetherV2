@@ -16,9 +16,9 @@ enum AppConfig {
     /// system setting by default. Set to true to force dark while you work on a screen.
     static let forceDarkMode = false
 
-    /// Shows "Developer tools" (switch role, jump to any screen, reset demo data) in Settings.
-    /// Set to false for the final demo if you don't want it visible.
-    static let showDeveloperTools = true
+    /// Shows "Developer tools" (switch role, jump to any screen, reset demo data) in Settings, and the buttons that
+    /// stand in for another person. Never visible online: real accounts have real roles and real friends.
+    static var showDeveloperTools: Bool { Persistence.usesDemoData }
 
     // MARK: AI Wellness Assistant (Feature 9 · Ali)
 

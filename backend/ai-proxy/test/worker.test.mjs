@@ -2,7 +2,7 @@
 // `fetch` is replaced with a stub, so OpenRouter is never called.
 import { test, afterEach } from "node:test";
 import assert from "node:assert/strict";
-import worker, { MAX_BODY_BYTES, MAX_MESSAGE, SYSTEM_PROMPT } from "../src/index.js";
+import worker, { MAX_BODY_BYTES, MAX_MESSAGE, SYSTEM_PROMPT, toFood } from "../src/index.js";
 
 const KEY = "test-openrouter-key-do-not-leak";
 const env = (extra = {}) => ({ OPENROUTER_API_KEY: KEY, OPENROUTER_MODEL: "openrouter/free", ...extra });
@@ -130,4 +130,73 @@ test("reply is capped at 1200 characters", async () => {
   stubUpstream(() => upstreamJSON({ choices: [{ message: { content: "a".repeat(5000) } }] }));
   const r = await call(chat({ message: "hi" }));
   assert.equal(r.body.reply.length, 1200);
+});
+
+// ---- Food search ----
+
+const FOOD_KEY = "test-food-key-do-not-leak";
+const foods = (query, e = env({ FDC_API_KEY: FOOD_KEY }), headers = {}) =>
+  call(new Request(`https://welltogether-ai.example.workers.dev/foods${query}`, { headers }), e);
+const nutrients = (kcal, protein, carbs, fat) => [
+  { nutrientId: 1008, value: kcal }, { nutrientId: 1003, value: protein },
+  { nutrientId: 1005, value: carbs }, { nutrientId: 1004, value: fat },
+];
+const banana = { fdcId: 1, description: "Bananas, raw", foodNutrients: nutrients(89, 1.09, 22.8, 0.33) };
+const spread = {
+  fdcId: 2, description: "PEANUT SPREAD", brandName: "GOOD NUTS", servingSize: 32, servingSizeUnit: "g",
+  householdServingFullText: "2 Tbsp", foodNutrients: nutrients(400, 12.5, 40.6, 6.25),
+};
+
+test("GET /foods returns plain foods and brands, per serving", async () => {
+  const calls = [];
+  globalThis.fetch = async (url, init) => {
+    calls.push({ url, init });
+    return upstreamJSON({ foods: url.includes("Branded") ? [spread, spread] : [banana] });
+  };
+  const r = await foods("?q=%20banana%20");
+  assert.equal(r.status, 200);
+  assert.deepEqual(r.body.foods, [
+    { id: "1", name: "Bananas, raw", brand: null, serving: "100 g", grams: 100, calories: 89, protein: 1.1, carbs: 22.8, fat: 0.3 },
+    { id: "2", name: "Peanut spread", brand: "Good nuts", serving: "2 Tbsp (32 g)", grams: 32, calories: 128, protein: 4, carbs: 13, fat: 2 },
+  ]);
+  assert.equal(calls.length, 2);
+  assert.ok(calls.every((c) => c.init.headers["x-api-key"] === FOOD_KEY && !c.url.includes(FOOD_KEY)));
+  assert.ok(!r.text.includes(FOOD_KEY));
+});
+
+test("GET /foods refuses short or long searches without calling the food service", async () => {
+  const calls = stubUpstream(() => upstreamJSON({ foods: [] }));
+  for (const q of ["", "?q=", "?q=ab", `?q=${"a".repeat(61)}`]) assert.equal((await foods(q)).status, 400);
+  assert.equal(calls.length, 0);
+});
+
+test("GET /foods without a key is 503, and the chat still works without the food key", async () => {
+  stubUpstream(() => upstreamJSON({ choices: [{ message: { content: "Hi" } }] }));
+  assert.equal((await foods("?q=banana", env())).status, 503);
+  assert.equal((await call(chat({ message: "hi" }))).status, 200);
+});
+
+test("GET /foods passes on limits and errors without details", async () => {
+  stubUpstream(() => upstreamJSON({ error: FOOD_KEY }, 429));
+  assert.deepEqual((await foods("?q=banana")).body, { error: "busy" });
+  stubUpstream(() => upstreamJSON({ error: FOOD_KEY }, 403));
+  const r = await foods("?q=banana");
+  assert.equal(r.status, 502);
+  assert.ok(!r.text.includes(FOOD_KEY));
+  globalThis.fetch = async () => { throw new Error("down"); };
+  assert.equal((await foods("?q=banana")).status, 502);
+});
+
+test("GET /foods respects the optional client token", async () => {
+  stubUpstream(() => upstreamJSON({ foods: [] }));
+  const e = env({ FDC_API_KEY: FOOD_KEY, CLIENT_TOKEN: "t" });
+  assert.equal((await foods("?q=banana", e)).status, 403);
+  assert.equal((await foods("?q=banana", e, { "x-wt-client": "t" })).status, 200);
+});
+
+test("foods without an energy value are skipped, other energy numbers are used", () => {
+  assert.equal(toFood({ fdcId: 1, description: "Salt", foodNutrients: [] }), null);
+  assert.equal(toFood(null), null);
+  assert.equal(toFood({ ...banana, foodNutrients: [{ nutrientId: 2047, value: 98 }] }).calories, 98);
+  assert.equal(toFood({ ...spread, servingSize: 240, servingSizeUnit: "ml", householdServingFullText: "" }).serving, "240 ml");
 });
