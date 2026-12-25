@@ -32,6 +32,7 @@ struct MemberProgressView: View {
     @Environment(FeedbackStore.self) private var feedback
     @Environment(Router.self) private var router
     @State private var period: ReviewPeriod = .week
+    @State private var showsAllSent = false
 
     private var memberName: String {
         StaffRoster.name(of: memberID, meName: profile.profile.displayName, social: social)
@@ -50,6 +51,12 @@ struct MemberProgressView: View {
         }
         .wtBackPill(context == .coach ? "Fitness Coach Dashboard" : "Advisor Dashboard")
         .staffOnly(context)
+    }
+
+    private func sentSubtitle(_ message: FeedbackMessage) -> String {
+        let new = feedback.replies(to: message.id).filter { $0.isFromMember && !$0.isRead }.count
+        let status = new > 0 ? "New reply" : message.isRead ? "Read" : "Not read yet"
+        return "\(message.category) · \(message.date.relativeText) · \(status)"
     }
 
     private var content: some View {
@@ -73,15 +80,16 @@ struct MemberProgressView: View {
                 if history.isEmpty {
                     Text("No feedback sent yet.").wtSecondaryText()
                 } else {
-                    ForEach(history.prefix(3)) { message in
-                        WTCard(padding: 12) {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(message.subject).font(.subheadline.weight(.semibold)).foregroundStyle(WTColor.textPrimary)
-                                Text("\(message.category) · \(message.date.relativeText) · \(message.isRead ? "Read" : "Not read yet")")
-                                    .font(.footnote).foregroundStyle(WTColor.textSecondary)
-                            }
+                    ForEach(showsAllSent ? history : Array(history.prefix(3))) { message in
+                        NavRow(systemImage: "text.bubble.fill", tint: WTColor.violet, title: message.subject,
+                               subtitle: sentSubtitle(message)) {
+                            router.push(.feedback(.sentMessage(feedbackID: message.id, context: context)))
                         }
-                        .accessibilityElement(children: .combine)
+                    }
+                    if history.count > 3 {
+                        LinkButton(title: showsAllSent ? "Show fewer" : "Show all \(history.count)") {
+                            withAnimation(.snappy) { showsAllSent.toggle() }
+                        }
                     }
                 }
             }
@@ -91,6 +99,10 @@ struct MemberProgressView: View {
                 PrimaryButton(title: context == .coach ? "Write Training Feedback" : "Write Nutrition Feedback",
                               systemImage: "square.and.pencil") {
                     router.push(.feedback(.feedbackForm(memberID: memberID, context: context)))
+                }
+                SecondaryButton(title: context == .coach ? "Set a Workout Plan" : "Set Nutrition Targets",
+                                systemImage: context == .coach ? "list.bullet.clipboard" : "target") {
+                    router.push(.feedback(context == .coach ? .coachPlan(memberID: memberID) : .advisorTargets(memberID: memberID)))
                 }
                 LinkButton(title: "Back to My Dashboard") { router.popToRoot() }
             }

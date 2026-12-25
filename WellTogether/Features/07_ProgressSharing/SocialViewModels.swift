@@ -105,18 +105,40 @@ final class CommentComposerViewModel {
     /// "Comment added. 3 comments now." (Figma "Post Details (comment added)").
     private(set) var confirmation: String? = nil
 
+    /// The comment being changed. nil = writing a new one.
+    private(set) var editing: PostComment? = nil
+
+    func beginEdit(_ comment: PostComment) {
+        editing = comment
+        text = comment.text
+    }
+
+    func cancelEdit() {
+        editing = nil
+        text = ""
+        error = nil
+    }
+
     var characterCount: Int { text.trimmingCharacters(in: .whitespacesAndNewlines).count }
     var canSend: Bool { characterCount > 0 && characterCount <= SocialStore.maxCommentLength }
     var counterText: String { "\(characterCount) / \(SocialStore.maxCommentLength)" }
 
     func textChanged() {
         error = nil
-        confirmation = nil
+        if !text.isEmpty { confirmation = nil }   // sending clears the field; keep its confirmation visible
     }
 
     /// Adds the comment. `countAfter` gives the new visible total for the confirmation banner.
     func send(to postID: String, social: SocialStore, countAfter: () -> Int) {
         do {
+            if let editing {
+                try social.updateOwnComment(editing.id, on: postID, text: text)
+                self.editing = nil
+                text = ""
+                error = nil
+                confirmation = "Comment updated."
+                return
+            }
             try social.addComment(text, to: postID)
             text = ""
             error = nil

@@ -82,6 +82,13 @@ struct FeedbackInboxView: View {
                     Text("\(message.senderName) · \(message.area) · \(message.date.relativeText)")
                         .font(.footnote)
                         .foregroundStyle(WTColor.textSecondary)
+                    let thread = feedback.replies(to: message.id)
+                    if !thread.isEmpty {
+                        let hasNew = thread.contains { !$0.isFromMember && !$0.isRead }
+                        Text(hasNew ? "New reply" : thread.count == 1 ? "1 reply" : "\(thread.count) replies")
+                            .font(.footnote.weight(hasNew ? .semibold : .regular))
+                            .foregroundStyle(hasNew ? WTColor.violet : WTColor.textSecondary)
+                    }
                 }
                 Spacer(minLength: 0)
                 Image(systemName: "chevron.right")

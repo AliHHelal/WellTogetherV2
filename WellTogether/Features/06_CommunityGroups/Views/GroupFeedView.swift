@@ -1,6 +1,6 @@
 import SwiftUI
 
-// Group Feed — Feature 6 · OWNER: Hussain
+// Group Feed — Feature 6 · OWNER: Sayed Hadi
 // Design: Figma "Group Feed" (16:2352) and "Leave Group (confirm)" (16:2413) · design document page 47.
 //
 // SPEC (design document, page 47):
@@ -35,7 +35,9 @@ struct GroupFeedView: View {
     @Environment(ModerationStore.self) private var moderation
     @Environment(AppEnvironment.self) private var env
     @Environment(Router.self) private var router
+    @Environment(BlockStore.self) private var blocks
     @State private var showLeaveConfirm = false
+    @State private var postToRemove: Post?
 
     var body: some View {
         Group {
@@ -84,6 +86,17 @@ struct GroupFeedView: View {
             }
         }
         .overlay {
+            if let post = postToRemove {
+                WTConfirmDialog(
+                    title: "Remove this post?",
+                    message: "It will no longer appear in \(group.name). Report it as well if it breaks the community guidelines.",
+                    confirmTitle: "Remove",
+                    onConfirm: {
+                        community.removePost(post.id, from: group.id)
+                        postToRemove = nil
+                    },
+                    onCancel: { postToRemove = nil })
+            }
             if showLeaveConfirm {
                 WTConfirmDialog(
                     title: "Leave this group?",
@@ -108,7 +121,7 @@ struct GroupFeedView: View {
     @ViewBuilder
     private func feed(_ group: CommunityGroup, membership: GroupMembership) -> some View {
         let posts = community.feed(for: group.id, socialPosts: social.posts)
-            .filter { !moderation.isRemoved($0.id) }
+            .filter { !moderation.isRemoved($0.id) && !blocks.isBlocked($0.authorID) }
 
         Button {
             router.push(.community(.groupMembers(groupID: group.id)))
@@ -137,7 +150,8 @@ struct GroupFeedView: View {
                            message: "Be the first to start a conversation in this group.")
         } else {
             ForEach(posts) { post in
-                GroupPostCard(post: post, authorName: authorName(post.authorID))
+                GroupPostCard(post: post, authorName: authorName(post.authorID),
+                              onRemove: membership == .host && post.authorID != CommunityStore.meID ? { postToRemove = post } : nil)
             }
         }
 
@@ -145,7 +159,7 @@ struct GroupFeedView: View {
             router.push(.community(.groupDetails(groupID: group.id)))
         }
         if membership == .host {
-            Text("You are the host, so you stay in this group. Hosts cannot leave their own group.")
+            Text("You are the host, so you can't leave. You can edit or delete the group from Group Information.")
                 .font(.footnote).foregroundStyle(WTColor.textSecondary)
         }
     }

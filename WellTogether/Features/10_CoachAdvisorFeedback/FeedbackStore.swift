@@ -66,6 +66,18 @@ struct FeedbackMessage: Identifiable, Codable, Hashable {
     var roleLabel: String { senderRole == .fitnessCoach ? "Coach" : "Advisor" }
 }
 
+/// One answer under a feedback message. The member and the staff member who wrote the message share the thread.
+struct FeedbackReply: Identifiable, Codable, Hashable {
+    var id: String = UUID().uuidString
+    var feedbackID: String
+    var isFromMember: Bool
+    var senderName: String
+    var text: String
+    var date: Date = Date()
+    /// Read by the other side.
+    var isRead: Bool = false
+}
+
 enum FeedbackError: Error, Equatable, LocalizedError {
     case subjectTooShort
     case subjectTooLong
@@ -74,6 +86,9 @@ enum FeedbackError: Error, Equatable, LocalizedError {
     case notStaff
     case categoryNotAllowed
     case memberNotAssigned
+    case emptyReply
+    case replyTooLong
+    case notYourThread
 
     var errorDescription: String? {
         switch self {
@@ -84,6 +99,9 @@ enum FeedbackError: Error, Equatable, LocalizedError {
         case .notStaff: return "Only a fitness coach or an advisor can send feedback."
         case .categoryNotAllowed: return "That category is not available for your role."
         case .memberNotAssigned: return "This member is not assigned to you."
+        case .emptyReply: return "Write a reply first."
+        case .replyTooLong: return "Keep the reply to \(FeedbackStore.maxReply) characters."
+        case .notYourThread: return "You can only reply in your own conversations."
         }
     }
 }
@@ -94,12 +112,18 @@ final class FeedbackStore {
     static let maxSubject = 80
     static let minBody = 10
     static let maxBody = 1000
+    static let maxReply = 500
+    /// A review is due after this many days without feedback.
+    static let reviewIntervalDays = 7
 
     private(set) var messages: [FeedbackMessage]
+    private(set) var replies: [FeedbackReply]
 
     private static let key = "feedback.v1"
+    private static let repliesKey = "feedback.replies"
 
     init() {
+        replies = Persistence.load([FeedbackReply].self, key: Self.repliesKey) ?? []
         if let saved = Persistence.load([FeedbackMessage].self, key: Self.key) {
             messages = saved
         } else {
@@ -126,13 +150,65 @@ final class FeedbackStore {
     /// A review is due when this role has not sent the member anything in the last 7 days.
     func isReviewDue(by role: UserRole, for memberID: String, now: Date = Date()) -> Bool {
         guard let last = sent(by: role, to: memberID).first?.date else { return true }
-        return now.timeIntervalSince(last) > 7 * 24 * 3600
+        return now.timeIntervalSince(last) > Double(Self.reviewIntervalDays) * 24 * 3600
     }
 
     func markRead(_ id: String) {
         guard let index = messages.firstIndex(where: { $0.id == id }), !messages[index].isRead else { return }
         messages[index].isRead = true
         persist()
+    }
+
+    // MARK: Replies
+
+    /// Oldest first.
+    func replies(to feedbackID: String) -> [FeedbackReply] {
+        replies.filter { $0.feedbackID == feedbackID }.sorted { $0.date < $1.date }
+    }
+
+    /// Member replies this staff role has not opened yet.
+    func unreadReplyCount(for role: UserRole, from memberID: String) -> Int {
+        let threads = Set(sent(by: role, to: memberID).map(\.id))
+        return replies.filter { threads.contains($0.feedbackID) && $0.isFromMember && !$0.isRead }.count
+    }
+
+    /// The signed-in member answers a message in their own inbox.
+    func replyAsMember(_ text: String, to feedbackID: String, name: String) throws {
+        guard let message = message(id: feedbackID), message.memberID == SocialStore.meID else { throw FeedbackError.notYourThread }
+        try append(text, to: message, isFromMember: true, senderName: name)
+    }
+
+    /// A coach or advisor continues a conversation they started. The member is notified.
+    func replyAsStaff(_ text: String, to feedbackID: String, role: UserRole, name: String,
+                      notifications: NotificationStore) throws {
+        guard let context = StaffContext(role: role), let message = message(id: feedbackID),
+              message.senderRole == role, StaffRoster.isAssigned(message.memberID, to: context) else { throw FeedbackError.notYourThread }
+        try append(text, to: message, isFromMember: false, senderName: name)
+        if message.memberID == SocialStore.meID {
+            let count = replies(to: feedbackID).filter { !$0.isFromMember }.count
+            notifications.add(AppNotification(kind: .trainingFeedback,
+                                              title: count == 1 ? "\(name) replied" : "\(name) sent \(count) replies",
+                                              body: message.subject, targetID: message.id))
+        }
+    }
+
+    private func append(_ text: String, to message: FeedbackMessage, isFromMember: Bool, senderName: String) throws {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { throw FeedbackError.emptyReply }
+        guard trimmed.count <= Self.maxReply else { throw FeedbackError.replyTooLong }
+        replies.append(FeedbackReply(feedbackID: message.id, isFromMember: isFromMember, senderName: senderName, text: trimmed))
+        Persistence.save(replies, key: Self.repliesKey)
+    }
+
+    /// Marks the other side's replies as read when a conversation is opened.
+    func markRepliesRead(in feedbackID: String, openedByMember: Bool) {
+        var changed = false
+        for index in replies.indices where replies[index].feedbackID == feedbackID
+            && replies[index].isFromMember != openedByMember && !replies[index].isRead {
+            replies[index].isRead = true
+            changed = true
+        }
+        if changed { Persistence.save(replies, key: Self.repliesKey) }
     }
 
     // MARK: Sending (Feature 10)

@@ -44,7 +44,8 @@ struct AdvisorDashboardView: View {
             let summary = AdvisorDataAccess.nutritionWellness(for: member.id, period: .week,
                                                               nutrition: nutrition, wellness: wellness)
             return StaffMemberRow(id: member.id, name: member.name, detail: summary.rowText,
-                                  reviewDue: feedback.isReviewDue(by: .advisor, for: member.id))
+                                  reviewDue: feedback.isReviewDue(by: .advisor, for: member.id),
+                                  unreadReplies: feedback.unreadReplyCount(for: .advisor, from: member.id))
         }
     }
 }

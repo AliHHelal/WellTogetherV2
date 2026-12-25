@@ -2,7 +2,7 @@ import Foundation
 import Observation
 
 // ┌──────────────────────────────────────────────────────────────────────────┐
-// │ View models for Community Groups.  OWNER: Hussain Ibrahim (Feature 6)    │
+// │ View models for Community Groups.  OWNER: Sayed Hadi (Feature 6)         │
 // │                                                                          │
 // │ View = layout only · ViewModel = form state, filtering, validation,      │
 // │ "build the thing to save" · CommunityStore = the data and its rules.     │
@@ -96,6 +96,19 @@ final class CreateGroupViewModel {
     var privacy: GroupPrivacy = .publicGroup
     var guidelines = ""
     private(set) var showErrors = false
+    /// Set when an existing group is being edited.
+    private(set) var editingID: String?
+
+    /// Fills the form from an existing group (once).
+    func load(_ group: CommunityGroup) {
+        guard editingID == nil else { return }
+        editingID = group.id
+        name = group.name
+        about = group.about
+        category = group.category
+        privacy = group.isPrivate ? .privateGroup : .publicGroup
+        guidelines = group.guidelines
+    }
 
     static let nameRange = 3...40
     static let maxAbout = 300
@@ -110,7 +123,7 @@ final class CreateGroupViewModel {
         let trimmed = name.trimmingCharacters(in: .whitespaces)
         if trimmed.isEmpty { return "Give your group a name." }
         if !Self.nameRange.contains(trimmed.count) { return "Use \(Self.nameRange.lowerBound) to \(Self.nameRange.upperBound) characters." }
-        if community.isNameTaken(trimmed) { return "A group with this name already exists. Choose another." }
+        if community.isNameTaken(trimmed, excluding: editingID) { return "A group with this name already exists. Choose another." }
         return nil
     }
 
@@ -135,15 +148,24 @@ final class CreateGroupViewModel {
         let trimmedAbout = about.trimmingCharacters(in: .whitespacesAndNewlines)
         let trimmedRules = guidelines.trimmingCharacters(in: .whitespacesAndNewlines)
         return Self.nameRange.contains(trimmedName.count)
-            && !community.isNameTaken(trimmedName)
+            && !community.isNameTaken(trimmedName, excluding: editingID)
             && (10...Self.maxAbout).contains(trimmedAbout.count)
             && !trimmedRules.isEmpty && trimmedRules.count <= Self.maxGuidelines
     }
 
-    /// Validates and saves. The creator becomes the host. Returns the new group, or nil if the form has errors.
+    /// Validates and saves. The creator becomes the host. Returns the saved group, or nil if the form has errors.
     func save(into community: CommunityStore) -> CommunityGroup? {
         showErrors = true
         guard isValid(community: community) else { return nil }
+        if let editingID {
+            return community.updateGroup(
+                id: editingID,
+                name: name.trimmingCharacters(in: .whitespaces),
+                category: category,
+                about: about.trimmingCharacters(in: .whitespacesAndNewlines),
+                guidelines: guidelines.trimmingCharacters(in: .whitespacesAndNewlines),
+                isPrivate: privacy == .privateGroup)
+        }
         return community.createGroup(
             name: name.trimmingCharacters(in: .whitespaces),
             category: category,

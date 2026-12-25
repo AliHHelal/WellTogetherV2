@@ -1,6 +1,6 @@
 import SwiftUI
 
-// Small reusable pieces for the Community Groups screens (Feature 6 · Hussain).
+// Small reusable pieces for the Community Groups screens (Feature 6 · Sayed Hadi).
 
 /// "Public" / "Private" pill with a lock or globe icon, so privacy is never shown by colour alone.
 struct PrivacyPill: View {
@@ -91,12 +91,23 @@ struct LockedContentCard: View {
 struct GroupPostCard: View {
     let post: Post
     let authorName: String
+    /// Only set for the group's host.
+    var onRemove: (() -> Void)? = nil
 
+    @Environment(BlockStore.self) private var blocks
+    @Environment(ModerationStore.self) private var moderation
+    @Environment(SocialStore.self) private var social
     @Environment(CommunityStore.self) private var community
     @Environment(Router.self) private var router
 
     private var isMine: Bool { post.authorID == CommunityStore.meID }
-    private var liked: Bool { community.isLiked(post) }
+    // Same rules as Post Details, so both screens show the same numbers.
+    private var ownedBySocial: Bool { social.post(id: post.id) != nil }
+    private var liked: Bool { ownedBySocial ? post.likedByMe : community.isLiked(post) }
+    private var likeCount: Int { ownedBySocial ? post.likeCount : community.likeCount(post) }
+    private var commentCount: Int {
+        social.comments(for: post).filter { !moderation.isRemoved($0.id) && !blocks.isBlocked($0.authorID) }.count
+    }
 
     var body: some View {
         WTCard {
@@ -127,14 +138,14 @@ struct GroupPostCard: View {
                 WTDivider()
 
                 FlowLayout(spacing: 6) {
-                    actionButton(liked ? "Liked" : "Like", count: community.likeCount(post),
+                    actionButton(liked ? "Liked" : "Like", count: likeCount,
                                  systemImage: liked ? "heart.fill" : "heart",
                                  tint: liked ? WTColor.orangeText : WTColor.textSecondary) {
-                        community.toggleLike(post)
+                        if ownedBySocial { social.toggleLike(post.id) } else { community.toggleLike(post) }
                     }
                     .accessibilityAddTraits(liked ? .isSelected : [])
 
-                    actionButton("Comment", count: post.comments.count, systemImage: "bubble.left") {
+                    actionButton("Comment", count: commentCount, systemImage: "bubble.left") {
                         router.push(.social(.postDetails(postID: post.id)))
                     }
                     actionButton("Share", count: nil, systemImage: "square.and.arrow.up") {
@@ -142,8 +153,11 @@ struct GroupPostCard: View {
                     }
                     if !isMine {
                         actionButton("Report", count: nil, systemImage: "flag") {
-                            router.push(.social(.postDetails(postID: post.id)))   // report state lives on Post Details
+                            router.push(.social(.reportPost(postID: post.id)))   // report state lives on Post Details
                         }
+                    }
+                    if let onRemove {
+                        actionButton("Remove", count: nil, systemImage: "trash", tint: WTColor.error, action: onRemove)
                     }
                 }
             }

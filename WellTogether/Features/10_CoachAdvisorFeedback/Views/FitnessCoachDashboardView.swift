@@ -44,7 +44,8 @@ struct FitnessCoachDashboardView: View {
             let training = CoachDataAccess.training(for: member.id, period: .week, workouts: workouts,
                                                     myWeeklyTarget: profile.profile.weeklyTarget)
             return StaffMemberRow(id: member.id, name: member.name, detail: training.weekText,
-                                  reviewDue: feedback.isReviewDue(by: .fitnessCoach, for: member.id))
+                                  reviewDue: feedback.isReviewDue(by: .fitnessCoach, for: member.id),
+                                  unreadReplies: feedback.unreadReplyCount(for: .fitnessCoach, from: member.id))
         }
     }
 }

@@ -87,6 +87,10 @@ struct FeedbackDetailsView: View {
                     }
                 }
 
+                FeedbackThread(messageID: message.id, viewerIsMember: true) { text in
+                    try feedback.replyAsMember(text, to: message.id, name: profile.profile.displayName)
+                }
+
                 relatedProgress(message)
             }
         }
@@ -147,6 +151,7 @@ struct FeedbackDetailsView: View {
         guard session.role == .member,
               let message = feedback.message(id: feedbackID), message.memberID == SocialStore.meID else { return }
         feedback.markRead(message.id)
+        feedback.markRepliesRead(in: message.id, openedByMember: true)
         for item in notifications.items where item.targetID == message.id && !item.isRead {
             notifications.markRead(item.id)
         }

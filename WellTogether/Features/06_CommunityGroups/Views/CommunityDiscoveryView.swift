@@ -1,6 +1,6 @@
 import SwiftUI
 
-// Community Discovery — Feature 6 · OWNER: Hussain
+// Community Discovery — Feature 6 · OWNER: Sayed Hadi
 // Design: Figma "Community Discovery" (16:2047) · design document page 45.
 //
 // SPEC (design document, page 45):

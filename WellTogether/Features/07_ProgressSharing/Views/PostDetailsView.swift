@@ -33,7 +33,10 @@ struct PostDetailsView: View {
     @Environment(ModerationStore.self) private var moderation
     @Environment(ProfileStore.self) private var profile
     @Environment(Router.self) private var router
+    @Environment(BlockStore.self) private var blocks
+    @Environment(NotificationStore.self) private var notifications
     @State private var composer = CommentComposerViewModel()
+    @State private var commentToDelete: PostComment? = nil
     @State private var reportTarget: ReportTarget? = nil
     @State private var banner: SocialBanner? = nil
     @State private var showDelete = false
@@ -52,6 +55,11 @@ struct PostDetailsView: View {
                 if moderation.isRemoved(post.id) {
                     unavailable(title: "Post removed",
                                 message: "An admin removed this post because it broke the community guidelines.",
+                                groupID: post.groupID)
+                } else if community.hostRemovedPostIDs.contains(post.id) && post.authorID != SocialStore.meID {
+                    unavailable(title: "Post removed", message: "The group's host removed this post.", groupID: post.groupID)
+                } else if blocks.isBlocked(post.authorID) {
+                    unavailable(title: "Post hidden", message: "You blocked the person who wrote this. Unblock them to see their posts.",
                                 groupID: post.groupID)
                 } else {
                     content(post)
@@ -73,7 +81,7 @@ struct PostDetailsView: View {
 
     private func content(_ post: Post) -> some View {
         let names = SocialNames(social: social, profile: profile)
-        let comments = social.comments(for: post).filter { !moderation.isRemoved($0.id) }
+        let comments = visibleComments(of: post)
         let isMine = post.authorID == SocialStore.meID
 
         return WTScreen(title: "Post") {
@@ -117,16 +125,22 @@ struct PostDetailsView: View {
                                    message: "Be the first to say something kind.")
                 } else {
                     ForEach(comments) { comment in
-                        commentRow(comment, names: names)
+                        commentRow(comment, on: post, names: names)
                     }
                 }
 
                 commentBox(post)
 
                 if isMine && ownedBySocial {
+                    SecondaryButton(title: "Edit Post", systemImage: "pencil") {
+                        router.push(.social(.editPost(postID: post.id)))
+                    }
                     DestructiveButton(title: "Delete Post", systemImage: "trash") {
                         withAnimation(.easeOut(duration: 0.15)) { showDelete = true }
                     }
+                }
+                if isMine && ownedBySocial && AppConfig.showDeveloperTools {
+                    LinkButton(title: "Demo: simulate a like and a comment", systemImage: "wand.and.stars") { simulateActivity(on: post) }
                 }
                 LinkButton(title: post.groupID != nil ? "Back to Group Feed" : "Back to Feed") { goBack() }
             }
@@ -145,6 +159,15 @@ struct PostDetailsView: View {
                              },
                              onCancel: { withAnimation(.easeOut(duration: 0.15)) { reportTarget = nil } })
             }
+            if let comment = commentToDelete {
+                WTConfirmDialog(title: "Delete your comment?", message: "This can't be undone.", confirmTitle: "Delete",
+                                onConfirm: {
+                                    if composer.editing?.id == comment.id { composer.cancelEdit() }
+                                    social.deleteOwnComment(comment.id, on: post.id)
+                                    commentToDelete = nil
+                                },
+                                onCancel: { commentToDelete = nil })
+            }
             if showDelete {
                 WTConfirmDialog(title: "Delete this post?",
                                 message: "It will be removed from your friends' feeds. This can't be undone.",
@@ -159,7 +182,21 @@ struct PostDetailsView: View {
         }
     }
 
-    private func commentRow(_ comment: PostComment, names: SocialNames) -> some View {
+    private func visibleComments(of post: Post) -> [PostComment] {
+        social.comments(for: post).filter { !moderation.isRemoved($0.id) && !blocks.isBlocked($0.authorID) }
+    }
+
+    /// Demo only: there is one member on this device, so a friend's reaction has to be simulated.
+    private func simulateActivity(on post: Post) {
+        guard let friend = social.friends.first(where: { !blocks.isBlocked($0.id) }) else {
+            banner = SocialBanner(text: "Add a friend first.", kind: .info)
+            return
+        }
+        social.receiveLike(from: friend.id, on: post.id, blocks: blocks, notifications: notifications)
+        social.receiveComment("Well done, keep going!", from: friend.id, on: post.id, blocks: blocks, notifications: notifications)
+    }
+
+    private func commentRow(_ comment: PostComment, on post: Post, names: SocialNames) -> some View {
         let isMine = comment.authorID == SocialStore.meID
         return WTCard(padding: 12) {
             HStack(alignment: .top, spacing: 10) {
@@ -180,7 +217,7 @@ struct PostDetailsView: View {
                     HStack(spacing: 6) {
                         Text(isMine ? "\(names.name(comment.authorID)) (you)" : names.name(comment.authorID))
                             .font(.subheadline.weight(.semibold)).foregroundStyle(WTColor.textPrimary)
-                        Text(comment.date.relativeText).font(.footnote).foregroundStyle(WTColor.textSecondary)
+                        Text(comment.date.relativeText + (comment.editedAt == nil ? "" : " · edited")).font(.footnote).foregroundStyle(WTColor.textSecondary)
                     }
                     Text(comment.text)
                         .font(.subheadline)
@@ -188,7 +225,17 @@ struct PostDetailsView: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: 0)
-                if !isMine {
+                if isMine {
+                    Menu {
+                        Button("Edit", systemImage: "pencil") { composer.beginEdit(comment) }
+                        Button("Delete", systemImage: "trash", role: .destructive) { commentToDelete = comment }
+                    } label: {
+                        Image(systemName: "ellipsis")
+                            .foregroundStyle(WTColor.textSecondary)
+                            .frame(width: 44, height: 44)
+                    }
+                    .accessibilityLabel("Edit or delete your comment")
+                } else {
                     Button {
                         reportTarget = ReportTarget(kind: .comment, contentID: comment.id,
                                                     reportedUserID: comment.authorID, excerpt: comment.text)
@@ -207,6 +254,14 @@ struct PostDetailsView: View {
 
     private func commentBox(_ post: Post) -> some View {
         VStack(alignment: .leading, spacing: 6) {
+            if composer.editing != nil {
+                HStack {
+                    Text("Editing your comment").font(.footnote.weight(.semibold)).foregroundStyle(WTColor.textSecondary)
+                    Spacer(minLength: 8)
+                    LinkButton(title: "Cancel") { composer.cancelEdit() }
+                        .fixedSize()
+                }
+            }
             HStack(alignment: .bottom, spacing: 10) {
                 TextField("", text: $composer.text,
                           prompt: Text("Add a comment…").foregroundStyle(WTColor.textMuted), axis: .vertical)
@@ -225,7 +280,7 @@ struct PostDetailsView: View {
 
                 Button {
                     composer.send(to: post.id, social: social) {
-                        social.comments(for: self.post ?? post).filter { !moderation.isRemoved($0.id) }.count
+                        visibleComments(of: self.post ?? post).count
                     }
                 } label: {
                     Image(systemName: "paperplane.fill")
@@ -236,7 +291,7 @@ struct PostDetailsView: View {
                 }
                 .buttonStyle(.plain)
                 .disabled(!composer.canSend)
-                .accessibilityLabel("Send comment")
+                .accessibilityLabel(composer.editing == nil ? "Send comment" : "Save comment")
             }
             HStack {
                 if let error = composer.error {

@@ -121,6 +121,7 @@ struct PostCard: View {
 
     @Environment(SocialStore.self) private var social
     @Environment(ModerationStore.self) private var moderation
+    @Environment(BlockStore.self) private var blocks
     @Environment(Router.self) private var router
 
     var body: some View {
@@ -151,7 +152,7 @@ struct PostCard: View {
                     PostActionBar(post: post,
                                   likeCount: post.likeCount,
                                   liked: post.likedByMe,
-                                  commentCount: social.comments(for: post).filter { !moderation.isRemoved($0.id) }.count,
+                                  commentCount: social.comments(for: post).filter { !moderation.isRemoved($0.id) && !blocks.isBlocked($0.authorID) }.count,
                                   onLike: { social.toggleLike(post.id) })
                 }
             }
@@ -184,7 +185,7 @@ struct PostAuthorRow: View {
                     Text(isMine ? "\(names.name(post.authorID)) (you)" : names.name(post.authorID))
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(WTColor.textPrimary)
-                    Text("\(post.date.relativeText) · \(post.audience.rawValue)")
+                    Text("\(post.date.relativeText) · \(post.audience.rawValue)" + (post.editedAt == nil ? "" : " · edited"))
                         .font(.footnote)
                         .foregroundStyle(WTColor.textSecondary)
                 }

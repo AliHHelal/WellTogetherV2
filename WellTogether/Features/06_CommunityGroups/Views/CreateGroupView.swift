@@ -1,6 +1,6 @@
 import SwiftUI
 
-// Create Group — Feature 6 · OWNER: Hussain
+// Create Group — Feature 6 · OWNER: Sayed Hadi
 // Design: Figma "Create Group" (16:2578) · design document page 48.
 //
 // SPEC (design document, page 48):
@@ -22,6 +22,9 @@ import SwiftUI
 // MVVM: form state + validation (unique name, lengths) live in CreateGroupViewModel.
 
 struct CreateGroupView: View {
+    /// nil = a new group. Otherwise the host edits this one.
+    var groupID: String? = nil
+
     @Environment(CommunityStore.self) private var community
     @Environment(AppEnvironment.self) private var env
     @Environment(Router.self) private var router
@@ -30,7 +33,7 @@ struct CreateGroupView: View {
     var body: some View {
         @Bindable var vm = viewModel
 
-        WTScreen(title: "Create Group") {
+        WTScreen(title: isEditing ? "Edit Group" : "Create Group") {
             VStack(alignment: .leading, spacing: WTSpace.m) {
                 WTTextField(title: "Group name", text: $vm.name, prompt: "Sunrise Walkers",
                             error: vm.nameError(community: community))
@@ -66,22 +69,43 @@ struct CreateGroupView: View {
                     }
                 }
 
-                InlineMessage(text: "You will be the group host. Hosts manage their own group's discussion. They do not get platform-wide moderation powers.",
-                              kind: .info)
+                if isEditing {
+                    InlineMessage(text: "Members see the changes straight away. If you make a group public, anyone can join without asking.", kind: .info)
+                } else {
+                    InlineMessage(text: "You will be the group host. Hosts manage their own group's discussion. They do not get platform-wide moderation powers.",
+                                  kind: .info)
+                }
             }
         }
         .safeAreaInset(edge: .bottom) {
             WTBottomBar {
-                PrimaryButton(title: "Create Group", systemImage: "plus") {
-                    if let group = vm.save(into: community) {
+                PrimaryButton(title: isEditing ? "Save Changes" : "Create Group", systemImage: isEditing ? "checkmark" : "plus") {
+                    guard let group = vm.save(into: community) else { return }
+                    if isEditing {
+                        router.pop()
+                    } else {
                         env.refreshBadges()   // joined groups → "Community Starter"
                         router.popTo(.community(.discovery))
                         router.push(.community(.groupDetails(groupID: group.id)))
                     }
                 }
-                LinkButton(title: "Cancel") { router.popTo(.community(.discovery)) }
+                LinkButton(title: "Cancel", action: cancel)
             }
         }
-        .wtBackPill("Community Discovery")
+        .wtBackPill(isEditing ? "Group Details" : "Community Discovery")
+        .onAppear {
+            // Only the host can edit, even when the screen is opened from the Developer menu.
+            if let groupID, community.membership(of: groupID) == .host, let group = community.group(id: groupID) {
+                viewModel.load(group)
+            } else if isEditing {
+                router.pop()
+            }
+        }
+    }
+
+    private var isEditing: Bool { groupID != nil }
+
+    private func cancel() {
+        if isEditing { router.pop() } else { router.popTo(.community(.discovery)) }
     }
 }

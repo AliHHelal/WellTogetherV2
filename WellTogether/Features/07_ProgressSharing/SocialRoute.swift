@@ -10,6 +10,8 @@ enum SocialRoute: FeatureRoute {
     case reportPost(postID: String)
     case publicProfile(userID: String)
     case friendsList
+    case editPost(postID: String)
+    case blockedMembers
 
     @ViewBuilder var destination: some View {
         switch self {
@@ -19,6 +21,8 @@ enum SocialRoute: FeatureRoute {
         case .reportPost(let postID): PostDetailsView(postID: postID, startsWithReport: true)
         case .publicProfile(let userID): PublicProfileView(userID: userID)
         case .friendsList: FriendsListView()
+        case .editPost(let postID): EditPostView(postID: postID)
+        case .blockedMembers: BlockedMembersView()
         }
     }
 
@@ -33,6 +37,7 @@ enum SocialRoute: FeatureRoute {
             .postDetails(postID: "gp-2"),
             .publicProfile(userID: "u-layla"),
             .friendsList,
+            .blockedMembers,
         ]
     }
 }
