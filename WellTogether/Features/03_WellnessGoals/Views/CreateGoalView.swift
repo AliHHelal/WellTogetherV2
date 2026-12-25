@@ -59,6 +59,7 @@ struct CreateGoalView: View {
                 PrimaryButton(title: "Save Goal", isEnabled: !vm.categoryAlreadyExists) {
                     if vm.save(into: wellness) {
                         env.refreshBadges()
+                        router.confirm("Goal saved")
                         router.pop()
                     }
                 }

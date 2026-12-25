@@ -103,6 +103,7 @@ struct AddFoodView: View {
                 if food != nil {
                     PrimaryButton(title: isEditing ? "Update Entry" : "Save to Meal Diary", systemImage: "checkmark") {
                         if vm.save(foodID: foodID, entryID: entryID, into: nutrition, env: env) {
+                            router.confirm(isEditing ? "Entry updated" : "Added to your meal diary")
                             if isEditing {
                                 router.pop()
                             } else {
@@ -126,6 +127,7 @@ struct AddFoodView: View {
                                     showDeleteConfirm = false
                                     router.pop()
                                     nutrition.deleteCustomFood(id: foodID)
+                                    router.confirm("Food deleted")
                                 },
                                 onCancel: { showDeleteConfirm = false })
             }

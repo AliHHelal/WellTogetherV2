@@ -9,7 +9,13 @@ final class ExerciseLibraryViewModel {
     var selectedEquipment: Equipment? = nil
     var selectedIDs: Set<String> = []
     var showReplaceConfirm = false
+    let online = OnlineSearch<Exercise>()
+    private let library: ExerciseSearching
     private var loadedPreselection = false
+
+    init(library: ExerciseSearching = WgerExerciseService()) {
+        self.library = library
+    }
 
     func loadPreselectionIfNeeded(from store: WorkoutStore) {
         guard !loadedPreselection else { return }
@@ -21,13 +27,35 @@ final class ExerciseLibraryViewModel {
     }
 
     func filteredExercises(from store: WorkoutStore) -> [Exercise] {
-        store.exercises.filter { ex in
-            let matchesSearch = searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                || ex.name.localizedCaseInsensitiveContains(searchText)
+        store.allExercises.filter { ex in
+            let matchesSearch = trimmedSearch.isEmpty || ex.name.localizedCaseInsensitiveContains(trimmedSearch)
             let matchesMuscle = selectedMuscleGroup == nil || ex.muscleGroup == selectedMuscleGroup
             let matchesEquip = selectedEquipment == nil || ex.equipment == selectedEquipment
             return matchesSearch && matchesMuscle && matchesEquip
         }
+    }
+
+    private var trimmedSearch: String { searchText.trimmingCharacters(in: .whitespacesAndNewlines) }
+
+    // MARK: Online library
+
+    /// The online library has almost 1,000 exercises, so it needs a word or a muscle group first.
+    var searchesOnline: Bool { trimmedSearch.count >= 3 || (trimmedSearch.isEmpty && selectedMuscleGroup != nil) }
+
+    /// Changes whenever the online search must run again.
+    var onlineKey: String { "\(trimmedSearch.lowercased())|\(selectedMuscleGroup?.rawValue ?? "")|\(online.attempt)" }
+
+    func searchOnline(store: WorkoutStore) async {
+        await online.run(isWanted: searchesOnline) { [library, trimmedSearch, selectedMuscleGroup] in
+            try await library.search(trimmedSearch, muscleGroup: selectedMuscleGroup)
+        }
+        if case .results(let exercises) = online.phase { store.show(exercises) }
+    }
+
+    /// Online results that fit the equipment filter and are not already in the list above them.
+    func onlineExercises(from exercises: [Exercise], store: WorkoutStore) -> [Exercise] {
+        let known = Set(store.allExercises.map(\.id))
+        return exercises.filter { !known.contains($0.id) && (selectedEquipment == nil || $0.equipment == selectedEquipment) }
     }
 
     func toggle(_ id: String) {
@@ -39,7 +67,8 @@ final class ExerciseLibraryViewModel {
     }
 
     func startWorkout(into store: WorkoutStore, router: Router) {
-        let ordered = store.exercises.map(\.id).filter { selectedIDs.contains($0) }
+        let listed = store.allExercises.map(\.id).filter { selectedIDs.contains($0) }
+        let ordered = listed + selectedIDs.subtracting(listed).sorted()   // the rest are new online ones
         guard !ordered.isEmpty else { return }
         store.startDraft(name: "Strength Session", exerciseIDs: ordered)
         router.push(.workout(.activeWorkout))

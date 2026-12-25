@@ -33,7 +33,10 @@ struct NutritionTargetsView: View {
         .safeAreaInset(edge: .bottom) {
             WTBottomBar {
                 PrimaryButton(title: "Save Targets") {
-                    if vm.save(into: nutrition) { router.pop() }
+                    if vm.save(into: nutrition) {
+                        router.confirm("Targets saved")
+                        router.pop()
+                    }
                 }
                 LinkButton(title: "Cancel") { router.pop() }
             }

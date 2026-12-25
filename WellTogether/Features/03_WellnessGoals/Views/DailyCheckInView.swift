@@ -63,6 +63,7 @@ struct DailyCheckInView: View {
                 PrimaryButton(title: "Save Check-In") {
                     if vm.save(into: wellness, settings: settings) {
                         env.refreshBadges()
+                        router.confirm("Check-in saved")
                         router.pop()
                     }
                 }

@@ -16,6 +16,18 @@ enum MuscleGroup: String, Codable, CaseIterable, Identifiable, Hashable {
     case fullBody = "Full body"
 
     var id: String { rawValue }
+
+    /// Shown when an exercise has no picture.
+    var symbol: String {
+        switch self {
+        case .chest, .shoulders: return "figure.strengthtraining.traditional"
+        case .back: return "figure.rower"
+        case .legs: return "figure.run"
+        case .arms: return "dumbbell.fill"
+        case .core: return "figure.core.training"
+        case .fullBody: return "figure.mixed.cardio"
+        }
+    }
 }
 
 enum Equipment: String, Codable, CaseIterable, Identifiable, Hashable {
@@ -37,6 +49,18 @@ struct Exercise: Identifiable, Codable, Hashable {
     let equipment: Equipment
     let level: ExperienceLevel
     let steps: [String]
+    /// A photo or drawing of the movement. nil = show the muscle group symbol.
+    var imageURL: URL? = nil
+    /// Who made an online exercise and its licence. Always shown with the exercise.
+    var credit: String? = nil
+
+    static let onlinePrefix = "wger-"
+    var isOnline: Bool { id.hasPrefix(Self.onlinePrefix) }
+
+    /// "Legs · Barbell · Beginner". The online library doesn't rate how hard an exercise is.
+    var summary: String {
+        ([muscleGroup.rawValue, equipment.title] + (isOnline ? [] : [level.title])).joined(separator: " · ")
+    }
 }
 
 struct WorkoutSet: Identifiable, Codable, Hashable {
@@ -98,12 +122,50 @@ final class WorkoutStore {
     /// In-progress or pending-review workout session (never added to `sessions` until `save(_:)`).
     var draftSession: WorkoutSession?
 
+    /// Exercises the member added from the online library, so workouts that use them always have a name and steps.
+    private(set) var savedExercises: [Exercise]
+    private static let savedExercisesKey = "workout.savedExercises"
+
+    /// Online: sends the change to the database (WorkoutCloudSync).
+    @ObservationIgnored var onChange: (() -> Void)?
+
     init() {
         let saved: [WorkoutSession] = Persistence.load([WorkoutSession].self, key: Self.storageKey) ?? []
-        sessions = saved.isEmpty ? WorkoutSeed.sessions() : saved
+        sessions = saved.isEmpty && Persistence.usesDemoData ? WorkoutSeed.sessions() : saved
+        savedExercises = Persistence.load([Exercise].self, key: Self.savedExercisesKey) ?? []
     }
 
-    func exercise(id: String) -> Exercise? { exercises.first { $0.id == id } }
+    func exercise(id: String) -> Exercise? {
+        exercises.first { $0.id == id } ?? savedExercises.first { $0.id == id } ?? found[id]
+    }
+
+    /// Built-in exercises first, then the online ones the member used before.
+    var allExercises: [Exercise] { exercises + savedExercises }
+
+    /// Online exercises seen since the app was opened. Only the ones that are used are saved.
+    private var found: [String: Exercise] = [:]
+
+    /// Makes search results (or another member's exercises) available by id.
+    func show(_ results: [Exercise]) {
+        for exercise in results { found[exercise.id] = exercise }
+    }
+
+    private func saveIfOnline(_ exerciseID: String) {
+        guard let exercise = found[exerciseID], !allExercises.contains(where: { $0.id == exerciseID }) else { return }
+        savedExercises.append(exercise)
+        persist()
+    }
+
+    private func persist() {
+        Persistence.save(sessions, key: Self.storageKey)
+        Persistence.save(savedExercises, key: Self.savedExercisesKey)
+        onChange?()
+    }
+
+    /// Shows what the database has. Never sent back.
+    func apply(sessions remote: [WorkoutSession]) { sessions = remote }
+    func apply(savedExercises remote: [Exercise]) { savedExercises = remote }
+
     func session(id: String) -> WorkoutSession? { sessions.first { $0.id == id } }
 
     var sortedSessions: [WorkoutSession] { sessions.sorted { $0.date > $1.date } }
@@ -122,6 +184,7 @@ final class WorkoutStore {
     func startDraft(name: String = "Custom Workout", exerciseIDs: [String]) {
         let logged = exerciseIDs.compactMap { id -> LoggedExercise? in
             guard let ex = exercise(id: id) else { return nil }
+            saveIfOnline(id)
             let defaultLoad: Double = ex.equipment == .bodyweight ? 0 : 10
             let defaultSets = (0..<3).map { _ in WorkoutSet(loadKg: defaultLoad, reps: 10, completed: false) }
             return LoggedExercise(exerciseID: id, sets: defaultSets)
@@ -151,6 +214,7 @@ final class WorkoutStore {
     }
 
     func addExerciseToDraft(_ exerciseID: String, sets: [WorkoutSet]) {
+        saveIfOnline(exerciseID)
         let cleanSets = sets.isEmpty ? [WorkoutSet(loadKg: 0, reps: 10, completed: false)] : sets
         if var draft = draftSession {
             if let idx = draft.exercises.firstIndex(where: { $0.exerciseID == exerciseID }) {
@@ -191,13 +255,13 @@ final class WorkoutStore {
             draftSession = nil
             draftScheduledID = nil
         }
-        Persistence.save(sessions, key: Self.storageKey)
+        persist()
     }
 
     /// Deletes a saved session for good. Ask first, and call `plans.sessionDeleted(id)` afterwards.
     func delete(id: String) {
         sessions.removeAll { $0.id == id }
-        Persistence.save(sessions, key: Self.storageKey)
+        persist()
     }
 
     // MARK: Best lifts
@@ -240,39 +304,59 @@ final class WorkoutStore {
 // MARK: - Seed data
 
 enum WorkoutSeed {
+    /// Public-domain photos from github.com/yuhonas/free-exercise-db.
+    private static func picture(_ name: String) -> URL? {
+        URL(string: "https://raw.githubusercontent.com/yuhonas/free-exercise-db/main/exercises/\(name)/0.jpg")
+    }
+
     static let exercises: [Exercise] = [
         Exercise(id: "ex-pushup", name: "Push-up", muscleGroup: .chest, equipment: .bodyweight, level: .beginner,
-                 steps: ["Start in a high plank with hands under shoulders.", "Lower your chest toward the floor with a straight body.", "Press back up without letting your hips sag."]),
+                 steps: ["Start in a high plank with hands under shoulders.", "Lower your chest toward the floor with a straight body.", "Press back up without letting your hips sag."],
+                 imageURL: picture("Pushups")),
         Exercise(id: "ex-goblet-squat", name: "Goblet Squat", muscleGroup: .legs, equipment: .dumbbells, level: .beginner,
-                 steps: ["Hold one dumbbell at your chest.", "Sit your hips back and down, keeping your chest tall.", "Drive through your heels to stand."]),
+                 steps: ["Hold one dumbbell at your chest.", "Sit your hips back and down, keeping your chest tall.", "Drive through your heels to stand."],
+                 imageURL: picture("Goblet_Squat")),
         Exercise(id: "ex-bodyweight-squat", name: "Bodyweight Squat", muscleGroup: .legs, equipment: .bodyweight, level: .beginner,
-                 steps: ["Stand with feet shoulder-width apart.", "Sit your hips back and down.", "Stand up tall."]),
+                 steps: ["Stand with feet shoulder-width apart.", "Sit your hips back and down.", "Stand up tall."],
+                 imageURL: picture("Bodyweight_Squat")),
         Exercise(id: "ex-db-row", name: "Dumbbell Row", muscleGroup: .back, equipment: .dumbbells, level: .beginner,
-                 steps: ["Hinge forward with one hand on a bench.", "Pull the dumbbell toward your hip.", "Lower with control."]),
+                 steps: ["Hinge forward with one hand on a bench.", "Pull the dumbbell toward your hip.", "Lower with control."],
+                 imageURL: picture("One-Arm_Dumbbell_Row")),
         Exercise(id: "ex-band-pullapart", name: "Band Pull-Apart", muscleGroup: .back, equipment: .bands, level: .beginner,
-                 steps: ["Hold a band at chest height with straight arms.", "Pull it apart by squeezing your shoulder blades.", "Return slowly."]),
+                 steps: ["Hold a band at chest height with straight arms.", "Pull it apart by squeezing your shoulder blades.", "Return slowly."],
+                 imageURL: picture("Band_Pull_Apart")),
         Exercise(id: "ex-shoulder-press", name: "Dumbbell Shoulder Press", muscleGroup: .shoulders, equipment: .dumbbells, level: .beginner,
-                 steps: ["Hold dumbbells at shoulder height.", "Press overhead until arms are straight.", "Lower back to shoulders."]),
+                 steps: ["Hold dumbbells at shoulder height.", "Press overhead until arms are straight.", "Lower back to shoulders."],
+                 imageURL: picture("Dumbbell_Shoulder_Press")),
         Exercise(id: "ex-glute-bridge", name: "Glute Bridge", muscleGroup: .legs, equipment: .bodyweight, level: .beginner,
-                 steps: ["Lie on your back with knees bent.", "Push through your heels to lift your hips.", "Lower with control."]),
+                 steps: ["Lie on your back with knees bent.", "Push through your heels to lift your hips.", "Lower with control."],
+                 imageURL: picture("Butt_Lift_Bridge")),
         Exercise(id: "ex-plank", name: "Plank", muscleGroup: .core, equipment: .bodyweight, level: .beginner,
-                 steps: ["Rest on forearms and toes with a straight body.", "Brace your core and breathe steadily.", "Hold, then rest."]),
+                 steps: ["Rest on forearms and toes with a straight body.", "Brace your core and breathe steadily.", "Hold, then rest."],
+                 imageURL: picture("Plank")),
         Exercise(id: "ex-bird-dog", name: "Bird Dog", muscleGroup: .core, equipment: .bodyweight, level: .beginner,
                  steps: ["Start on hands and knees.", "Extend opposite arm and leg.", "Return and switch sides."]),
         Exercise(id: "ex-curl", name: "Dumbbell Curl", muscleGroup: .arms, equipment: .dumbbells, level: .beginner,
-                 steps: ["Stand holding dumbbells at your sides.", "Curl them toward your shoulders.", "Lower slowly."]),
+                 steps: ["Stand holding dumbbells at your sides.", "Curl them toward your shoulders.", "Lower slowly."],
+                 imageURL: picture("Dumbbell_Bicep_Curl")),
         Exercise(id: "ex-lunge", name: "Reverse Lunge", muscleGroup: .legs, equipment: .bodyweight, level: .intermediate,
-                 steps: ["Step one foot back and lower your knee.", "Keep your front knee over your ankle.", "Push through the front foot to stand."]),
+                 steps: ["Step one foot back and lower your knee.", "Keep your front knee over your ankle.", "Push through the front foot to stand."],
+                 imageURL: picture("Dumbbell_Rear_Lunge")),
         Exercise(id: "ex-bench-press", name: "Barbell Bench Press", muscleGroup: .chest, equipment: .barbell, level: .intermediate,
-                 steps: ["Lie on a bench with feet flat.", "Lower the bar to mid-chest.", "Press up until arms are straight."]),
+                 steps: ["Lie on a bench with feet flat.", "Lower the bar to mid-chest.", "Press up until arms are straight."],
+                 imageURL: picture("Barbell_Bench_Press_-_Medium_Grip")),
         Exercise(id: "ex-deadlift", name: "Romanian Deadlift", muscleGroup: .back, equipment: .barbell, level: .intermediate,
-                 steps: ["Hold the bar at hip height.", "Push your hips back with a flat back.", "Squeeze your glutes to stand tall."]),
+                 steps: ["Hold the bar at hip height.", "Push your hips back with a flat back.", "Squeeze your glutes to stand tall."],
+                 imageURL: picture("Romanian_Deadlift")),
         Exercise(id: "ex-kb-swing", name: "Kettlebell Swing", muscleGroup: .fullBody, equipment: .kettlebell, level: .intermediate,
-                 steps: ["Hinge and swing the bell back between your legs.", "Snap your hips forward.", "Let the bell float to chest height."]),
+                 steps: ["Hinge and swing the bell back between your legs.", "Snap your hips forward.", "Let the bell float to chest height."],
+                 imageURL: picture("One-Arm_Kettlebell_Swings")),
         Exercise(id: "ex-lat-pulldown", name: "Lat Pulldown", muscleGroup: .back, equipment: .machines, level: .beginner,
-                 steps: ["Grip the bar slightly wider than shoulders.", "Pull it to your upper chest.", "Return with control."]),
+                 steps: ["Grip the bar slightly wider than shoulders.", "Pull it to your upper chest.", "Return with control."],
+                 imageURL: picture("Wide-Grip_Lat_Pulldown")),
         Exercise(id: "ex-leg-press", name: "Leg Press", muscleGroup: .legs, equipment: .machines, level: .beginner,
-                 steps: ["Place feet shoulder-width on the platform.", "Lower until knees are at about 90°.", "Press back without locking out."]),
+                 steps: ["Place feet shoulder-width on the platform.", "Lower until knees are at about 90°.", "Press back without locking out."],
+                 imageURL: picture("Leg_Press")),
     ]
 
     /// Four sessions in the last two weeks; exactly one falls in the current week so Home shows "1 / 3".

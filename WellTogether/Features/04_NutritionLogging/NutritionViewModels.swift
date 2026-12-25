@@ -13,6 +13,33 @@ final class FoodSearchViewModel {
 
     var searchText: String = ""
     var tab: Tab = .all
+    let online = OnlineSearch<Food>()
+    private let library: FoodSearching
+
+    init(library: FoodSearching = WorkerFoodService()) {
+        self.library = library
+    }
+
+    private var trimmedSearch: String { searchText.trimmingCharacters(in: .whitespacesAndNewlines) }
+
+    // MARK: Online food database (only on the "All" tab)
+
+    var searchesOnline: Bool { tab == .all && trimmedSearch.count >= 3 }
+    var onlineKey: String { "\(trimmedSearch.lowercased())|\(tab.rawValue)|\(online.attempt)" }
+
+    func searchOnline(store: NutritionStore) async {
+        await online.run(isWanted: searchesOnline) { [library, trimmedSearch] in
+            try await library.search(trimmedSearch)
+        }
+        if case .results(let foods) = online.phase { store.show(foods) }
+    }
+
+    func onlineFoods(from foods: [Food], store: NutritionStore) -> [Food] {
+        let known = Set(store.foods.map(\.id))
+        return foods.filter { !known.contains($0.id) }
+    }
+
+    // MARK: The member's own and built-in foods
 
     func filteredFoods(from store: NutritionStore) -> [Food] {
         let source: [Food]
@@ -22,14 +49,13 @@ final class FoodSearchViewModel {
         case .saved: source = store.savedFoods
         case .mine: source = store.myFoods
         }
-        let q = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
-        return q.isEmpty ? source : source.filter { $0.name.localizedCaseInsensitiveContains(q) }
+        return trimmedSearch.isEmpty ? source : source.filter { $0.name.localizedCaseInsensitiveContains(trimmedSearch) }
     }
 
     /// Title and message for an empty list.
     var emptyText: (title: String, message: String) {
-        if !searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            return ("No foods found", "Try another search, or create the food yourself.")
+        if !trimmedSearch.isEmpty {
+            return ("No foods found", "Try another word, or create the food yourself.")
         }
         switch tab {
         case .all: return ("No foods", "Create your first food.")

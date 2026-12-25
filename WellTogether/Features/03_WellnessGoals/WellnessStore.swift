@@ -14,6 +14,9 @@ final class WellnessStore {
     private(set) var goals: [WellnessGoal]
     private(set) var checkIns: [String: DailyCheckIn]   // key = Date.dayKey
 
+    /// Online: sends the change to the database (NutritionWellnessCloudSync).
+    @ObservationIgnored var onChange: (() -> Void)?
+
     private static let goalsKey = "wellness.goals"
     private static let checkInsKey = "wellness.checkins"
 
@@ -23,6 +26,9 @@ final class WellnessStore {
         if let savedGoals, let savedCheckIns {
             goals = savedGoals
             checkIns = savedCheckIns
+        } else if !Persistence.usesDemoData {
+            goals = []
+            checkIns = [:]
         } else {
             goals = WellnessSeed.goals()
             checkIns = WellnessSeed.checkIns()
@@ -220,14 +226,25 @@ final class WellnessStore {
     private func persist() {
         Persistence.save(goals, key: Self.goalsKey)
         Persistence.save(checkIns, key: Self.checkInsKey)
+        onChange?()
+    }
+
+    /// Shows what the database has. Never sent back.
+    func apply(goals remote: [WellnessGoal]) { goals = remote.sorted { $0.startDate < $1.startDate } }
+    func apply(checkIns remote: [String: DailyCheckIn]) { checkIns = remote }
+
+    /// A new account starts with the two standard goals, from today.
+    func addStandardGoals() {
+        guard goals.isEmpty else { return }
+        goals = WellnessSeed.goals(start: Date().startOfDay)
+        persist()
     }
 }
 
 // MARK: - Seed data (first launch only)
 
 enum WellnessSeed {
-    static func goals() -> [WellnessGoal] {
-        let start = Date().daysAgo(30).startOfDay
+    static func goals(start: Date = Date().daysAgo(30).startOfDay) -> [WellnessGoal] {
         return [
             WellnessGoal(id: "goal-water", name: "Water", category: .water, dailyTarget: 2000,
                          unit: "ml", startDate: start, reminderEnabled: false, isBuiltIn: true),

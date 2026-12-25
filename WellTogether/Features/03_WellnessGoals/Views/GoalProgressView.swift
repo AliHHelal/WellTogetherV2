@@ -120,6 +120,7 @@ struct GoalProgressView: View {
                                 showDeleteConfirm = false
                                 router.pop()
                                 wellness.deleteGoal(id: goal.id)
+                                router.confirm("Goal deleted")
                             },
                             onCancel: { showDeleteConfirm = false })
         }
