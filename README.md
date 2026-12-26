@@ -50,6 +50,20 @@ Additional features, separate from the 8 above:
 
 See [`docs/TEAM_GUIDE.md`](docs/TEAM_GUIDE.md).
 
+## Libraries and services
+
+| Library or service | Used for | Source |
+|---|---|---|
+| Firebase iOS SDK | Login and database (Swift Package Manager) | [github.com/firebase/firebase-ios-sdk](https://github.com/firebase/firebase-ios-sdk) |
+| Cloudinary Upload API | Stores profile, post and group photos | [cloudinary.com](https://cloudinary.com) |
+| wger API | Online exercises, pictures and steps (Creative Commons, author shown in the app) | [wger.de](https://wger.de) |
+| USDA FoodData Central API | Online food search | [fdc.nal.usda.gov](https://fdc.nal.usda.gov) |
+| OpenRouter API (free models) | AI wellness assistant | [openrouter.ai](https://openrouter.ai) |
+| Cloudflare Workers | Our server that hides the API keys | [workers.cloudflare.com](https://workers.cloudflare.com) |
+| free-exercise-db | Public-domain photos of built-in exercises | [github.com/yuhonas/free-exercise-db](https://github.com/yuhonas/free-exercise-db) |
+
+Firebase is the only package inside the app. The others are called over the internet.
+
 ## Project layout
 
 ```
