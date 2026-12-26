@@ -17,6 +17,7 @@ struct CoachPlanView: View {
     @Environment(Router.self) private var router
     @State private var vm = CoachPlanViewModel()
     @State private var showDiscard = false
+    @State private var showPicker = false
 
     private var memberName: String { StaffRoster.name(of: memberID, meName: profile.profile.displayName, social: social) }
 
@@ -54,6 +55,12 @@ struct CoachPlanView: View {
                                 onConfirm: { router.pop() }, onCancel: { showDiscard = false })
             }
         }
+        .sheet(isPresented: $showPicker) {
+            CoachExercisePicker { picked in
+                for exercise in picked { vm.add(exercise) }
+            }
+                .environment(nil as Router?)   // a sheet is not part of the navigation
+        }
         .wtBackPill("Member Progress", action: leave)
         .staffOnly(.coach)
     }
@@ -90,21 +97,7 @@ struct CoachPlanView: View {
                     .foregroundStyle(WTColor.textPrimary)
                 }
             }
-            Menu {
-                ForEach(MuscleGroup.allCases) { group in
-                    Menu(group.rawValue) {
-                        ForEach(workouts.exercises.filter { $0.muscleGroup == group }) { exercise in
-                            Button(exercise.name) { vm.add(exercise) }
-                        }
-                    }
-                }
-            } label: {
-                Label("Add Exercise", systemImage: "plus")
-                    .font(.body.weight(.semibold))
-                    .foregroundStyle(WTColor.textPrimary)
-                    .frame(maxWidth: .infinity, minHeight: 50)
-                    .wtGlass(radius: WTRadius.control)
-            }
+            SecondaryButton(title: "Add Exercises", systemImage: "plus") { showPicker = true }
         }
 
         WTTextArea(title: "Note for the member (optional)", text: $vm.note, prompt: "Rest 60 seconds between sets", lines: 2...4)

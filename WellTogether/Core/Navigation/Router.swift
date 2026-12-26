@@ -136,8 +136,11 @@ final class Router {
         titles[currentTab, default: [:]][depth] = title
     }
 
-    /// The title of the screen under the current one.
-    var previousTitle: String? { titles[currentTab]?[depth - 1] }
+    /// The title of the screen under the current one. A tab's first screen is called by the tab's name ("Home").
+    var previousTitle: String? {
+        if depth == 1, let currentTab { return currentTab.title }
+        return titles[currentTab]?[depth - 1]
+    }
 
     // MARK: Private
 

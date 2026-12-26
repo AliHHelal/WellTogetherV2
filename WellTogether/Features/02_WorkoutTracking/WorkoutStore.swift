@@ -202,8 +202,9 @@ final class WorkoutStore {
 
     /// Starts a draft from a saved routine. Every set starts unticked.
     func startDraft(routine: WorkoutRoutine, scheduledID: String?) {
-        let logged = routine.exercises.filter { exercise(id: $0.exerciseID) != nil }.map { item in
-            LoggedExercise(exerciseID: item.exerciseID, sets: (0..<max(item.sets, 1)).map { _ in
+        let logged = routine.exercises.filter { exercise(id: $0.exerciseID) != nil }.map { item -> LoggedExercise in
+            saveIfOnline(item.exerciseID)
+            return LoggedExercise(exerciseID: item.exerciseID, sets: (0..<max(item.sets, 1)).map { _ in
                 WorkoutSet(loadKg: item.loadKg, reps: item.reps, completed: false)
             })
         }

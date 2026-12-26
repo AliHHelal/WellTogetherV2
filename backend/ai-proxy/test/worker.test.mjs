@@ -2,7 +2,7 @@
 // `fetch` is replaced with a stub, so OpenRouter is never called.
 import { test, afterEach } from "node:test";
 import assert from "node:assert/strict";
-import worker, { MAX_BODY_BYTES, MAX_MESSAGE, SYSTEM_PROMPT, toFood } from "../src/index.js";
+import worker, { MAX_BODY_BYTES, MAX_MESSAGE, SYSTEM_PROMPT, fullSentences, toFood } from "../src/index.js";
 
 const KEY = "test-openrouter-key-do-not-leak";
 const env = (extra = {}) => ({ OPENROUTER_API_KEY: KEY, OPENROUTER_MODEL: "openrouter/free", ...extra });
@@ -130,6 +130,42 @@ test("reply is capped at 1200 characters", async () => {
   stubUpstream(() => upstreamJSON({ choices: [{ message: { content: "a".repeat(5000) } }] }));
   const r = await call(chat({ message: "hi" }));
   assert.equal(r.body.reply.length, 1200);
+});
+
+/** Answers each call with the next item; returns the calls. */
+function stubInOrder(...answers) {
+  let n = 0;
+  return stubUpstream(() => answers[n++]());
+}
+const answer = (content, finish_reason = "stop") => () => upstreamJSON({ choices: [{ finish_reason, message: { content } }] });
+
+test("an empty answer (a model that only 'thought') is tried once more", async () => {
+  const calls = stubInOrder(answer("", "length"), answer("Well done this week!"));
+  const r = await call(chat({ message: "hi" }));
+  assert.deepEqual([r.status, r.body.reply, calls.length], [200, "Well done this week!", 2]);
+  const [first, second] = calls.map((c) => JSON.parse(c.init.body));
+  assert.deepEqual(first.reasoning, { effort: "low" });
+  assert.equal(second.reasoning, undefined, "in case the model refuses that option");
+  assert.ok(first.max_tokens >= 1500 && calls.every((c) => c.init.signal));
+});
+
+test("never more than two tries, and none after a limit or key problem", async () => {
+  let calls = stubUpstream(answer(null, "length"));
+  assert.equal((await call(chat({ message: "hi" }))).body.error, "empty_reply");
+  assert.equal(calls.length, 2);
+  for (const status of [429, 401, 402, 403]) {
+    calls = stubUpstream(() => upstreamJSON({}, status));
+    await call(chat({ message: "hi" }));
+    assert.equal(calls.length, 1, `status ${status}`);
+  }
+});
+
+test("a cut-off answer is tried again, or shown up to its last full sentence", async () => {
+  stubInOrder(answer("You did 3 workouts. You slept", "length"), answer("A complete answer."));
+  assert.equal((await call(chat({ message: "hi" }))).body.reply, "A complete answer.");
+  stubInOrder(answer("You did 3 workouts. You slept", "length"), answer("", "length"));
+  assert.equal((await call(chat({ message: "hi" }))).body.reply, "You did 3 workouts.");
+  assert.equal(fullSentences("You slept 7.2 hours"), "");
 });
 
 // ---- Food search ----

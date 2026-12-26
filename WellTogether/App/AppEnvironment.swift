@@ -76,6 +76,8 @@ final class AppEnvironment {
         self.challenges = ChallengeStore()
         self.community = CommunityStore()
         self.moderation = ModerationStore()
+
+        workouts.show(plans.routines.flatMap(\.onlineExercises))
     }
 
     /// Online: keeps the badges on the public profile up to date (AccountCloudSync).
