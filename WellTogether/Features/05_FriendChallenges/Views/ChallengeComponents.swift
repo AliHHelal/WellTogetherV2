@@ -24,19 +24,11 @@ struct ChallengePersonAvatar: View {
     let memberID: String
     let name: String
 
+    @Environment(SocialStore.self) private var social
+    @Environment(ProfileStore.self) private var profile
+
     var body: some View {
-        if memberID == ChallengeStore.meID {
-            AvatarView(name: "You", size: 36)
-        } else {
-            let tint = PersonTint.color(for: memberID)
-            let initials = name.split(separator: " ").prefix(2).compactMap { $0.first }.map(String.init).joined().uppercased()
-            Text(initials.isEmpty ? "?" : initials)
-                .font(.system(size: 36 * 0.36, weight: .bold))
-                .foregroundStyle(tint)
-                .frame(width: 36, height: 36)
-                .background(tint.opacity(0.2), in: Circle())
-                .accessibilityHidden(true)
-        }
+        PersonAvatar(member: SocialNames(social: social, profile: profile).member(memberID), size: 36)
     }
 }
 

@@ -93,6 +93,7 @@ struct ReportDetailsView: View {
                     cancelTitle: "Go Back",
                     onConfirm: {
                         if vm.confirm(report: report, into: store, notifications: notifications) {
+                            router.confirm("Decision saved")
                             router.popTo(.admin(.reportedContent))
                         }
                     },

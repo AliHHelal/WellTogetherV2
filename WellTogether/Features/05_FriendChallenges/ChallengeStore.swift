@@ -9,8 +9,9 @@ import Observation
 // │ RULES (design doc): friends must ACCEPT an invitation before they appear │
 // │ on a leaderboard. Ranking: highest total first, ties share a rank.       │
 // │                                                                          │
-// │ Data is saved to UserDefaults (demo mode). Firebase can later sit behind │
-// │ the same methods — views and view models only ever call this API.        │
+// │ Demo mode saves to UserDefaults. Online, every change is reported        │
+// │ through `onCloud` and ChallengeCloudSync shows what the database has.    │
+// │ Views and view models only ever call this API.                           │
 // └──────────────────────────────────────────────────────────────────────────┘
 
 /// The measured activity of a challenge (the "Challenge type" field on Create Challenge).
@@ -108,6 +109,14 @@ struct RankedEntry: Identifiable, Hashable {
     var id: String { memberID }
 }
 
+/// What the signed-in member did. ChallengeCloudSync turns it into database writes.
+enum ChallengeChange {
+    case created(Challenge), updated(Challenge), cancelled(Challenge), finished(Challenge)
+    case invited([String], to: Challenge)
+    case joined(Challenge), declined(Challenge), left(Challenge)
+    case progressed(Challenge)
+}
+
 @Observable
 final class ChallengeStore {
     static let meID = "me"
@@ -119,10 +128,18 @@ final class ChallengeStore {
     /// The challenge being set up between Create Challenge and Invite Friends (not saved until invites are sent).
     var draft: ChallengeDraft?
 
+    /// Online only. nil in demo mode.
+    @ObservationIgnored var onCloud: ((ChallengeChange) -> Void)?
+
     private static let key = "challenges.v1"
     private static let joinableKey = "challenges.joinable"
 
     init() {
+        guard Persistence.usesDemoData else {
+            joinable = []
+            challenges = []
+            return
+        }
         joinable = Persistence.load([Challenge].self, key: Self.joinableKey) ?? ChallengeSeed.joinable()
         if let saved = Persistence.load([Challenge].self, key: Self.key) {
             challenges = saved
@@ -131,6 +148,12 @@ final class ChallengeStore {
             Persistence.save(challenges, key: Self.key)
         }
         completeFinishedChallenges()
+    }
+
+    /// Shows what the database has. Never sent back.
+    func apply(challenges mine: [Challenge], joinable others: [Challenge]) {
+        challenges = mine
+        joinable = others
     }
 
     // MARK: Lookups
@@ -256,6 +279,7 @@ final class ChallengeStore {
         challenges.append(challenge)
         self.draft = nil
         persist()
+        onCloud?(.created(challenge))
         if !challenge.pendingInviteeIDs.isEmpty {
             notifications.add(AppNotification(
                 kind: .challengeUpdate,
@@ -269,10 +293,11 @@ final class ChallengeStore {
     /// Reopens the picker for an existing challenge. Already-invited and already-joined friends are skipped.
     func invite(_ friendIDs: [String], to challengeID: String) {
         guard let index = challenges.firstIndex(where: { $0.id == challengeID }) else { return }
-        for id in friendIDs where challenges[index].totals[id] == nil && !challenges[index].pendingInviteeIDs.contains(id) {
-            challenges[index].pendingInviteeIDs.append(id)
-        }
+        let new = friendIDs.filter { challenges[index].totals[$0] == nil && !challenges[index].pendingInviteeIDs.contains($0) }
+        guard !new.isEmpty else { return }
+        challenges[index].pendingInviteeIDs += new
         persist()
+        onCloud?(.invited(new, to: challenges[index]))
     }
 
     // MARK: Invitations
@@ -282,7 +307,9 @@ final class ChallengeStore {
         guard let index = challenges.firstIndex(where: { $0.id == challengeID }), challenges[index].status == .invited else { return }
         challenges[index].status = .active
         challenges[index].totals[Self.meID] = 0
+        challenges[index].pendingInviteeIDs.removeAll { $0 == Self.meID }
         persist()
+        onCloud?(.joined(challenges[index]))
         notifications.add(AppNotification(
             kind: .challengeUpdate,
             title: "You joined \(challenges[index].name)",
@@ -294,11 +321,13 @@ final class ChallengeStore {
         guard let challenge = challenge(id: challengeID), challenge.status == .invited else { return }
         challenges.removeAll { $0.id == challengeID }
         persist()
+        onCloud?(.declined(challenge))
     }
 
     /// Posts one notification per invitation the member has not been told about yet
     /// (NotificationStore ignores a repeat of the same title for the same challenge).
     func announceInvitations(to notifications: NotificationStore, isBlocked: (String) -> Bool = { _ in false }) {
+        guard onCloud == nil else { return }   // online, the person who invites sends the notification
         for challenge in challenges where challenge.status == .invited && !isBlocked(challenge.hostID) {
             notifications.add(AppNotification(
                 kind: .challengeUpdate,
@@ -320,6 +349,7 @@ final class ChallengeStore {
         challenge.totals[Self.meID] = 0
         challenges.append(challenge)
         persist()
+        onCloud?(.joined(challenge))
         notifications.add(AppNotification(
             kind: .challengeUpdate,
             title: "You joined \(challenge.name)",
@@ -338,6 +368,7 @@ final class ChallengeStore {
         challenge.totals[Self.meID] = nil
         if challenge.visibility != .inviteOnly { joinable.append(challenge) }   // can be joined again
         persist()
+        onCloud?(.left(challenge))
         return true
     }
 
@@ -362,6 +393,7 @@ final class ChallengeStore {
             challenges[index].targetPerParticipant = draft.targetPerParticipant
         }
         persist()
+        onCloud?(.updated(challenges[index]))
         return true
     }
 
@@ -372,6 +404,7 @@ final class ChallengeStore {
               challenge.hostID == Self.meID, challenge.status == .active else { return false }
         challenges.removeAll { $0.id == challengeID }
         persist()
+        onCloud?(.cancelled(challenge))
         return true
     }
 
@@ -399,6 +432,7 @@ final class ChallengeStore {
         let before = myRank(in: challengeID)
         challenges[index].totals[Self.meID, default: 0] += amount
         persist()
+        onCloud?(.progressed(challenges[index]))
         if let before, let after = myRank(in: challengeID), after < before {
             notifications.add(AppNotification(
                 kind: .challengeUpdate,
@@ -417,6 +451,7 @@ final class ChallengeStore {
             challenges[index].endDate = Date().startOfDay
         }
         persist()
+        onCloud?(.finished(challenges[index]))
         if let rank = myRank(in: challengeID) {
             notifications.add(AppNotification(
                 kind: .challengeUpdate,

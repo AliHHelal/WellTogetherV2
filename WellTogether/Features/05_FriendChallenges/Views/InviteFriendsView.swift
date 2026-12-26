@@ -97,6 +97,7 @@ struct InviteFriendsView: View {
                             // Dashboard → Details, without the form screens in the back stack.
                             router.popTo(.challenges(.dashboard))
                             router.push(.challenges(.details(challengeID: challenge.id)))
+                            router.confirm(challenge.pendingInviteeIDs.isEmpty ? "Challenge created" : "Challenge created, invitations sent")
                         }
                     }
                     LinkButton(title: "Cancel") {
@@ -107,6 +108,7 @@ struct InviteFriendsView: View {
                     PrimaryButton(title: "Send Invites", systemImage: "paperplane.fill", isEnabled: !vm.selected.isEmpty) {
                         if let challengeID {
                             vm.sendMore(to: challengeID, into: store)
+                            router.confirm("Invitations sent")
                             router.pop()
                         }
                     }

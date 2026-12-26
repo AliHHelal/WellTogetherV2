@@ -159,7 +159,7 @@ struct ChallengeDetailsView: View {
                     WTTextField(title: "Add progress (\(challenge.unit))", text: $vm.progressText, prompt: "2500",
                                 keyboard: .decimalPad, error: vm.progressError)
                     RowActionButton(title: "Add Progress") {
-                        vm.addProgress(to: challenge, into: store, notifications: notifications)
+                        if vm.addProgress(to: challenge, into: store, notifications: notifications) { router.confirm("Progress added") }
                     }
                 }
             }
@@ -203,13 +203,15 @@ struct ChallengeDetailsView: View {
             case .invited:
                 PrimaryButton(title: "Accept Challenge", systemImage: "checkmark") {
                     store.accept(challenge.id, notifications: notifications)
+                    router.confirm("You joined the challenge")
                 }
                 DestructiveButton(title: "Decline") {
                     withAnimation(.easeOut(duration: 0.15)) { confirmation = .decline }
                 }
             case .active where store.isJoinable(challenge.id):
                 PrimaryButton(title: "Join Challenge", systemImage: "plus") {
-                    withAnimation(.snappy) { _ = store.join(challenge.id, notifications: notifications) }
+                    let joined = withAnimation(.snappy) { store.join(challenge.id, notifications: notifications) }
+                    if joined { router.confirm("You joined the challenge") }
                 }
                 SecondaryButton(title: "View Leaderboard", systemImage: "list.number") {
                     router.push(.challenges(.leaderboard(challengeID: challenge.id)))
@@ -246,6 +248,7 @@ struct ChallengeDetailsView: View {
                 onConfirm: {
                     confirmation = nil
                     store.decline(challenge.id)
+                    router.confirm("Invitation declined")
                     router.pop()
                 },
                 onCancel: { withAnimation(.easeOut(duration: 0.15)) { confirmation = nil } })
@@ -271,6 +274,7 @@ struct ChallengeDetailsView: View {
                     confirmation = nil
                     router.pop()
                     store.leave(challenge.id)
+                    router.confirm("You left the challenge")
                 },
                 onCancel: { withAnimation(.easeOut(duration: 0.15)) { confirmation = nil } })
         case .cancel:
@@ -283,6 +287,7 @@ struct ChallengeDetailsView: View {
                     confirmation = nil
                     router.pop()
                     store.cancel(challenge.id)
+                    router.confirm("Challenge cancelled")
                 },
                 onCancel: { withAnimation(.easeOut(duration: 0.15)) { confirmation = nil } })
         case nil:

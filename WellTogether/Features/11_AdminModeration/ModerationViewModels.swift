@@ -55,43 +55,55 @@ final class ReportedContentViewModel {
 
 // MARK: - Messages to members
 
-/// Tells people about a decision. Notifications live on this device, so only the signed-in member ("me") gets one.
-/// The admin's private reason and the reporter's identity are never included.
+/// What people are told about a decision. The admin's private reason and the reporter's identity are never included.
 enum ModerationNotices {
-    static func reportResolved(_ report: Report, action: ModerationAction, duration: SuspensionDuration,
-                               notifications: NotificationStore) {
+    struct Notice {
+        var memberID: String
+        var title: String
+        var body: String
+    }
+
+    static func resolved(_ report: Report, action: ModerationAction, duration: SuspensionDuration) -> [Notice] {
         let content = report.contentType.lowercased()
-        if report.reporterID == SocialStore.meID {
+        var notices: [Notice] = []
+        if let reporterID = report.reporterID {
             let outcome: String
             switch action {
             case .removePost: outcome = "We removed the \(content) you reported."
             case .warnUser, .suspendAccount: outcome = "We took action on the account you reported."
             case .dismiss: outcome = "We reviewed the \(content) and it doesn't break our guidelines. You can still block the person."
             }
-            notifications.add(AppNotification(kind: .accountNotice, title: "Your report \(report.displayID) was reviewed", body: outcome))
+            notices.append(Notice(memberID: reporterID, title: "Your report \(report.displayID) was reviewed", body: outcome))
         }
-        guard report.reportedUserID == SocialStore.meID else { return }
         switch action {
         case .removePost:
-            notifications.add(AppNotification(kind: .accountNotice, title: "Your \(content) was removed (\(report.displayID))",
-                                              body: "It broke our community guidelines: \(report.reason)."))
+            notices.append(Notice(memberID: report.reportedUserID, title: "Your \(content) was removed (\(report.displayID))",
+                                  body: "It broke our community guidelines: \(report.reason)."))
         case .warnUser:
-            notifications.add(AppNotification(kind: .accountNotice, title: "Warning about your \(content) (\(report.displayID))",
-                                              body: "It was reported for: \(report.reason). Please read the community guidelines."))
-        case .suspendAccount: suspended(duration, notifications: notifications)
+            notices.append(Notice(memberID: report.reportedUserID, title: "Warning about your \(content) (\(report.displayID))",
+                                  body: "It was reported for: \(report.reason). Please read the community guidelines."))
+        case .suspendAccount: notices.append(suspended(report.reportedUserID, duration))
         case .dismiss: break
         }
+        return notices
     }
 
-    static func suspended(_ duration: SuspensionDuration, notifications: NotificationStore) {
+    static func suspended(_ memberID: String, _ duration: SuspensionDuration) -> Notice {
         let end = Calendar.current.date(byAdding: .day, value: duration.days, to: Date()) ?? Date()
-        notifications.add(AppNotification(kind: .accountNotice, title: "Your account was suspended until \(end.mediumDate)",
-                                          body: "An admin suspended your account for \(duration.title)."))
+        return Notice(memberID: memberID, title: "Your account was suspended until \(end.mediumDate)",
+                      body: "An admin suspended your account for \(duration.title).")
     }
 
-    static func reinstated(notifications: NotificationStore) {
-        notifications.add(AppNotification(kind: .accountNotice, title: "Your account is active again (\(Date().mediumDate))",
-                                          body: "An admin ended your suspension early."))
+    static func reinstated(_ memberID: String) -> Notice {
+        Notice(memberID: memberID, title: "Your account is active again (\(Date().mediumDate))",
+               body: "An admin ended your suspension early.")
+    }
+
+    /// For the member on this device. Online, ModerationCloudSync sends each notice to its own member.
+    static func show(_ notices: [Notice], in notifications: NotificationStore) {
+        for notice in notices where notice.memberID == SocialStore.meID {
+            notifications.add(AppNotification(kind: .accountNotice, title: notice.title, body: notice.body))
+        }
     }
 }
 
@@ -165,7 +177,7 @@ final class ReportDetailsViewModel {
         guard let action else { return false }
         isConfirming = false
         guard store.resolve(reportID: report.id, action: action, reason: reasonText, suspension: duration) else { return false }
-        ModerationNotices.reportResolved(report, action: action, duration: duration, notifications: notifications)
+        ModerationNotices.show(ModerationNotices.resolved(report, action: action, duration: duration), in: notifications)
         return true
     }
 }
@@ -198,7 +210,7 @@ final class UserManagementViewModel {
     func confirmLift(into store: ModerationStore, notifications: NotificationStore) {
         showErrors = true
         guard let id = liftTargetID, store.liftSuspension(userID: id, reason: reasonText) else { return }
-        if id == SocialStore.meID { ModerationNotices.reinstated(notifications: notifications) }
+        ModerationNotices.show([ModerationNotices.reinstated(id)], in: notifications)
         cancelLift()
     }
 
@@ -261,7 +273,7 @@ final class UserManagementViewModel {
         guard let id = suspendTargetID, ModerationStore.isReasonValid(reasonText) else { return false }
         let done = store.suspend(userID: id, reason: reasonText, duration: duration)
         if done {
-            if id == SocialStore.meID { ModerationNotices.suspended(duration, notifications: notifications) }
+            ModerationNotices.show([ModerationNotices.suspended(id, duration)], in: notifications)
             cancelSuspend()
         }
         return done

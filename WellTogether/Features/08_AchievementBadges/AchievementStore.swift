@@ -18,11 +18,16 @@ final class AchievementStore {
     /// Filter on the Achievements Dashboard. History's "Browse Locked Badges" sets it to `.locked`.
     var dashboardFilter: BadgeFilter = .all
 
+    /// Online: sends new badges to the database (ChallengeCloudSync).
+    @ObservationIgnored var onChange: (() -> Void)?
+
     private static let key = "achievements.earned"
 
     init() {
         if let saved = Persistence.load([String: Date].self, key: Self.key) {
             earnedDates = saved
+        } else if !Persistence.usesDemoData {
+            earnedDates = [:]
         } else {
             // First launch: three badges already earned, to match the design (First Workout,
             // 7-Day Streak, Hydration Hero).
@@ -81,7 +86,11 @@ final class AchievementStore {
         }
         if !newlyEarned.isEmpty {
             Persistence.save(earnedDates, key: Self.key)
+            onChange?()
         }
         return newlyEarned
     }
+
+    /// Shows what the database has. Never sent back.
+    func apply(_ remote: [String: Date]) { earnedDates = remote }
 }
