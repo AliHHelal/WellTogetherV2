@@ -61,7 +61,8 @@ struct SocialFeedView: View {
             VStack(alignment: .leading, spacing: WTSpace.m) {
                 FilterChips(options: FeedFilter.allCases, selection: $filter) { $0.rawValue }
 
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 160), spacing: 12)], spacing: 12) {
+                // One full-width row each on iPhone, side by side on iPad.
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 280), spacing: 12)], spacing: 12) {
                     NavRow(systemImage: "person.3.fill", tint: WTColor.blue, title: "Communities",
                            subtitle: "Find groups") { router.push(.community(.discovery)) }
                     NavRow(systemImage: "person.crop.circle.badge.plus", tint: WTColor.blue, title: "Friends",

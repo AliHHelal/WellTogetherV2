@@ -18,7 +18,7 @@ import UIKit
 ///         .wtBackPill("Home Dashboard")
 ///
 /// The swipe-back gesture keeps working (see `UINavigationController` extension below).
-/// The label is the title of the screen it returns to. `title` is only used until that screen has reported its title.
+/// The label is the title of the screen it returns to, or `title` when that is not known.
 struct WTBackPill: ViewModifier {
     let title: String
     /// nil = go back one screen.
@@ -26,30 +26,44 @@ struct WTBackPill: ViewModifier {
     @Environment(Router.self) private var router
     @State private var previousTitle: String?
 
-    private var label: String { previousTitle ?? title }
+    /// Known before the first draw, because the bar doesn't resize a button whose text changes later.
+    /// Long titles become "Back", so the text always fits.
+    private var label: String {
+        let name = previousTitle ?? router.previousTitle ?? title
+        return name.count <= 24 ? name : "Back"
+    }
 
     func body(content: Content) -> some View {
         content
             .navigationBarBackButtonHidden(true)
-            .onAppear { previousTitle = router.previousTitle }
+            .onAppear { previousTitle = router.previousTitle ?? previousTitle }
             .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    Button {
-                        if let action { action() } else { router.pop() }
-                    } label: {
-                        HStack(spacing: 2) {
-                            Image(systemName: "chevron.left").font(.footnote.weight(.semibold))
-                            Text(label).font(.footnote.weight(.medium)).lineLimit(1)
-                        }
-                        .foregroundStyle(WTColor.textSecondary)
-                        .padding(.horizontal, 12)
-                        .frame(minHeight: 36)
-                        .wtGlass(radius: 99)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Back to \(label)")
-                }
+                #if compiler(>=6.2)
+                // iOS 26 draws its own round glass behind bar buttons. The pill already has one.
+                ToolbarItem(placement: .topBarLeading) { pill }
+                    .sharedBackgroundVisibility(.hidden)
+                #else
+                ToolbarItem(placement: .topBarLeading) { pill }
+                #endif
             }
+    }
+
+    private var pill: some View {
+        Button {
+            if let action { action() } else { router.pop() }
+        } label: {
+            HStack(spacing: 2) {
+                Image(systemName: "chevron.left").font(.footnote.weight(.semibold))
+                Text(label).font(.footnote.weight(.medium)).lineLimit(1)
+            }
+            .fixedSize()   // the bar may not squeeze the text away
+            .foregroundStyle(WTColor.textSecondary)
+            .padding(.horizontal, 12)
+            .frame(minHeight: 36)
+            .wtGlass(radius: 99)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(label == "Back" ? "Back" : "Back to \(label)")
     }
 }
 

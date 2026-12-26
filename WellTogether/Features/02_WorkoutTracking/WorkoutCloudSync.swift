@@ -26,7 +26,10 @@ final class WorkoutCloudSync: FeatureSync {
         guard context.role == .member else { return }
         sessions.start { [weak self] in self?.env.workouts.apply(sessions: Array($0.values)) }
         exercises.start { [weak self] in self?.env.workouts.apply(savedExercises: $0.values.sorted { $0.name < $1.name }) }
-        routines.start { [weak self] in self?.env.plans.apply(routines: Array($0.values)) }
+        routines.start { [weak self] in
+            self?.env.workouts.show($0.values.flatMap(\.onlineExercises))   // from the coach
+            self?.env.plans.apply(routines: Array($0.values))
+        }
         schedule.start { [weak self] in self?.env.plans.apply(schedule: Array($0.values)) }
         activity.start { [weak self] in self?.env.activity.apply($0) }
 

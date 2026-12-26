@@ -31,7 +31,8 @@ final class CoachPlanViewModel {
     var listError: String? { showErrors && items.isEmpty ? "Add at least one exercise." : nil }
 
     func add(_ exercise: Exercise) {
-        items.append(RoutineExercise(exerciseID: exercise.id, loadKg: exercise.equipment == .bodyweight ? 0 : 10))
+        items.append(RoutineExercise(exerciseID: exercise.id, loadKg: exercise.equipment == .bodyweight ? 0 : 10,
+                                     online: exercise.isOnline ? exercise : nil))
     }
 
     func remove(_ id: String) { items.removeAll { $0.id == id } }

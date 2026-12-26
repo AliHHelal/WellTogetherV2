@@ -66,11 +66,16 @@ final class ExerciseLibraryViewModel {
         }
     }
 
-    func startWorkout(into store: WorkoutStore, router: Router) {
+    /// Built-in ones in list order, then the new online ones.
+    func selectedExercises(from store: WorkoutStore) -> [Exercise] {
         let listed = store.allExercises.map(\.id).filter { selectedIDs.contains($0) }
-        let ordered = listed + selectedIDs.subtracting(listed).sorted()   // the rest are new online ones
-        guard !ordered.isEmpty else { return }
-        store.startDraft(name: "Strength Session", exerciseIDs: ordered)
+        return (listed + selectedIDs.subtracting(listed).sorted()).compactMap(store.exercise(id:))
+    }
+
+    func startWorkout(into store: WorkoutStore, router: Router) {
+        let selected = selectedExercises(from: store)
+        guard !selected.isEmpty else { return }
+        store.startDraft(name: "Strength Session", exerciseIDs: selected.map(\.id))
         router.push(.workout(.activeWorkout))
     }
 

@@ -24,6 +24,10 @@ export const MAX_MESSAGE = 500;
 export const MAX_CONTEXT = 120;
 export const MAX_BODY_BYTES = 4096;
 const MAX_REPLY = 1200;
+// Some free models "think" before they write, and the thinking counts towards this limit. Too low = an empty answer.
+const MAX_TOKENS = 2000;
+const FIRST_TRY_MS = 15000;
+const SECOND_TRY_MS = 12000;
 const OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions";
 
 export const MIN_QUERY = 3;
@@ -120,6 +124,52 @@ async function searchFoods(text, env) {
   return json({ foods });
 }
 
+/** The text up to its last full sentence, for an answer that was cut off. "" when there is none. */
+export function fullSentences(text) {
+  return text.match(/^[\s\S]*[.!?](?=\s|$)/)?.[0].trim() ?? "";
+}
+
+/** One request to OpenRouter -> { reply } or { error, status }. `retry` is true when another try could do better. */
+async function askModel(messages, env, options, timeout) {
+  let upstream, data;
+  try {
+    upstream = await fetch(OPENROUTER_URL, {
+      method: "POST",
+      headers: {
+        authorization: `Bearer ${env.OPENROUTER_API_KEY}`,
+        "content-type": "application/json",
+        "x-title": "WellTogether",
+      },
+      body: JSON.stringify({
+        model: env.OPENROUTER_MODEL || "openrouter/free",
+        messages,
+        max_tokens: MAX_TOKENS,
+        temperature: 0.5,
+        ...options,
+      }),
+      signal: AbortSignal.timeout(timeout),
+    });
+    if (upstream.ok) data = await upstream.text();
+  } catch {
+    return { error: { error: "upstream_unreachable" }, status: 502, retry: true };
+  }
+
+  if (upstream.status === 429) return { error: { error: "busy" }, status: 429, retry: false };
+  // Only the status code is passed on; the upstream body could echo request details.
+  if (!upstream.ok) {
+    const retry = ![401, 402, 403].includes(upstream.status);   // a key or credit problem won't fix itself
+    return { error: { error: "upstream_error", status: upstream.status }, status: 502, retry };
+  }
+
+  try { data = JSON.parse(data); } catch { return { error: { error: "upstream_bad_json" }, status: 502, retry: true }; }
+  const choice = data?.choices?.[0];
+  const text = typeof choice?.message?.content === "string" ? choice.message.content.trim() : "";
+  const isCut = choice?.finish_reason === "length";
+  const reply = isCut ? fullSentences(text) : text;
+  if (!reply) return { error: { error: "empty_reply" }, status: 502, retry: true };
+  return { reply, retry: isCut };
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
@@ -153,35 +203,12 @@ export default {
     if (context) messages.push({ role: "system", content: `The member is asking about this suggestion: "${context}".` });
     messages.push({ role: "user", content: message });
 
-    let upstream;
-    try {
-      upstream = await fetch(OPENROUTER_URL, {
-        method: "POST",
-        headers: {
-          authorization: `Bearer ${env.OPENROUTER_API_KEY}`,
-          "content-type": "application/json",
-          "x-title": "WellTogether",
-        },
-        body: JSON.stringify({
-          model: env.OPENROUTER_MODEL || "openrouter/free",
-          messages,
-          max_tokens: 400,
-          temperature: 0.5,
-        }),
-      });
-    } catch {
-      return json({ error: "upstream_unreachable" }, 502);
+    // One retry: the free router can pick another model the second time. Both tries fit in the app's 30 s limit.
+    let answer = await askModel(messages, env, { reasoning: { effort: "low" } }, FIRST_TRY_MS);
+    if (answer.retry) {
+      const second = await askModel(messages, env, {}, SECOND_TRY_MS);
+      if (second.reply || !answer.reply) answer = second;
     }
-
-    if (upstream.status === 429) return json({ error: "busy" }, 429);
-    // Only the status code is passed on; the upstream body could echo request details.
-    if (!upstream.ok) return json({ error: "upstream_error", status: upstream.status }, 502);
-
-    let data;
-    try { data = await upstream.json(); } catch { return json({ error: "upstream_bad_json" }, 502); }
-    const reply = data?.choices?.[0]?.message?.content;
-    if (typeof reply !== "string" || !reply.trim()) return json({ error: "empty_reply" }, 502);
-
-    return json({ reply: reply.trim().slice(0, MAX_REPLY) });
+    return answer.reply ? json({ reply: answer.reply.slice(0, MAX_REPLY) }) : json(answer.error, answer.status);
   },
 };

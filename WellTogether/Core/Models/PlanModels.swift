@@ -19,13 +19,15 @@ enum PlanSource: String, Codable, Hashable {
     }
 }
 
-/// One exercise inside a routine. `exerciseID` is an id from `WorkoutStore.exercises`.
+/// One exercise inside a routine. `exerciseID` is an id from `WorkoutStore`.
 struct RoutineExercise: Identifiable, Codable, Hashable {
     var id: String = UUID().uuidString
     var exerciseID: String
     var sets: Int = 3
     var reps: Int = 10
     var loadKg: Double = 0
+    /// The whole exercise when a coach picked it from the online library, so the member gets its name and steps too.
+    var online: Exercise? = nil
 }
 
 /// A reusable workout. Starting one creates a workout draft; it is never added to history by itself.
@@ -36,6 +38,8 @@ struct WorkoutRoutine: Identifiable, Codable, Hashable {
     var source: PlanSource = .member
     var note: String = ""
     var createdAt: Date = Date()
+
+    var onlineExercises: [Exercise] { exercises.compactMap(\.online) }
 }
 
 /// A routine planned for one day.
