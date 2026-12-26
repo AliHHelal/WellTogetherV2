@@ -55,6 +55,7 @@ struct UserManagementView: View {
             if vm.isSuspendDialogOpen, let id = vm.suspendTargetID, let account = store.account(id: id) {
                 SuspendDialog(account: account, viewModel: viewModel) {
                     if vm.confirmSuspend(into: store, notifications: notifications) {
+                        router.confirm("Account suspended")
                         router.push(.admin(.moderationHistory))
                     }
                 }

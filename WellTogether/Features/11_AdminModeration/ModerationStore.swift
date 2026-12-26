@@ -15,7 +15,8 @@ import Observation
 // │ Other features:                                                          │
 // │  • Report buttons (Feature 7) call `submit(report:)`.                    │
 // │  • Feeds hide posts an admin removed: `isRemoved(_ postID:)`.            │
-// │ Saved to UserDefaults (demo mode); Firebase can sit behind the same API. │
+// │ Demo mode saves to UserDefaults. Online, changes go through `onCloud`    │
+// │ and ModerationCloudSync shows what the database has.                     │
 // └──────────────────────────────────────────────────────────────────────────┘
 
 struct Report: Identifiable, Codable, Hashable {
@@ -131,9 +132,20 @@ extension Report {
     }
 }
 
+/// What the signed-in person did. ModerationCloudSync turns it into database writes.
+enum ModerationChange {
+    case reported(Report)
+    case resolved(Report, ModerationAction, SuspensionDuration, AuditEntry)
+    case suspended(userID: String, SuspensionDuration, AuditEntry)
+    case lifted(userID: String, AuditEntry)
+}
+
 @Observable
 final class ModerationStore {
-    static let adminName = "Admin Yusuf"
+    /// Saved with every decision. Online it is the signed-in admin's name.
+    @ObservationIgnored var adminName = "Admin Yusuf"
+    /// Online only. nil in demo mode.
+    @ObservationIgnored var onCloud: ((ModerationChange) -> Void)?
     static let minReasonLength = 10
     static let maxReasonLength = 500
 
@@ -153,6 +165,13 @@ final class ModerationStore {
     }
 
     init() {
+        guard Persistence.usesDemoData else {
+            reports = []
+            audit = []
+            accounts = []
+            removedPostIDs = []
+            return
+        }
         if let saved = Persistence.load(Snapshot.self, key: Self.key) {
             reports = saved.reports
             audit = saved.audit
@@ -172,6 +191,12 @@ final class ModerationStore {
             persist()
         }
     }
+
+    // Show what the database has. Never sent back.
+    func apply(reports remote: [Report]) { reports = remote }
+    func apply(audit remote: [AuditEntry]) { audit = remote }
+    func apply(accounts remote: [ManagedAccount]) { accounts = remote }
+    func apply(removedPostIDs remote: Set<String>) { removedPostIDs = remote }
 
     // MARK: Lookups
 
@@ -236,9 +261,13 @@ final class ModerationStore {
         guard !duplicate else { return false }
         var new = report
         new.status = .open
-        if new.id.isEmpty { new.id = "rep-\(nextReportNumber())" }
+        if new.id.isEmpty {
+            // Online, two people can report at the same moment, so the id can't be a counter.
+            new.id = "rep-" + (onCloud == nil ? "\(nextReportNumber())" : UUID().uuidString.prefix(8).lowercased())
+        }
         reports.append(new)
         persist()
+        onCloud?(.reported(new))
         return true
     }
 
@@ -264,7 +293,7 @@ final class ModerationStore {
     /// `removePost` hides the content only; `suspendAccount` suspends the account only. They are separate.
     @discardableResult
     func resolve(reportID: String, action: ModerationAction, reason: String,
-                 suspension: SuspensionDuration = .sevenDays, adminName: String = ModerationStore.adminName) -> Bool {
+                 suspension: SuspensionDuration = .sevenDays) -> Bool {
         guard Self.isReasonValid(reason),
               let index = reports.firstIndex(where: { $0.id == reportID }),
               reports[index].status == .open else { return false }
@@ -284,34 +313,35 @@ final class ModerationStore {
         reports[index].status = .resolved
         let label = action.auditLabel(contentType: report.contentType)
         reports[index].resolution = label
-        appendAudit(reportID: reportID, action: label, reason: reason, adminName: adminName,
-                    targetUserID: report.reportedUserID, detail: detail)
+        let entry = appendAudit(reportID: reportID, action: label, reason: reason,
+                                targetUserID: report.reportedUserID, detail: detail)
         persist()
+        onCloud?(.resolved(reports[index], action, suspension, entry))
         return true
     }
 
     /// Suspends an account from User Management (no report needed). Needs a reason and a duration.
     @discardableResult
-    func suspend(userID: String, reason: String, duration: SuspensionDuration,
-                 adminName: String = ModerationStore.adminName) -> Bool {
+    func suspend(userID: String, reason: String, duration: SuspensionDuration) -> Bool {
         guard Self.isReasonValid(reason),
               let account = account(id: userID), account.role == .member, !account.isSuspended else { return false }
         applySuspension(to: userID, duration: duration)
-        appendAudit(reportID: nil, action: ModerationAction.suspendAccount.auditLabel(contentType: ""),
-                    reason: reason, adminName: adminName, targetUserID: userID, detail: duration.title)
+        let entry = appendAudit(reportID: nil, action: ModerationAction.suspendAccount.auditLabel(contentType: ""),
+                                reason: reason, targetUserID: userID, detail: duration.title)
         persist()
+        onCloud?(.suspended(userID: userID, duration, entry))
         return true
     }
 
     /// Ends a suspension early. Needs a reason and is audited like every other decision.
     @discardableResult
-    func liftSuspension(userID: String, reason: String, adminName: String = ModerationStore.adminName) -> Bool {
+    func liftSuspension(userID: String, reason: String) -> Bool {
         guard Self.isReasonValid(reason),
               let index = accounts.firstIndex(where: { $0.id == userID }), accounts[index].isSuspended else { return false }
         accounts[index].suspendedUntil = nil
-        appendAudit(reportID: nil, action: "Lifted suspension", reason: reason, adminName: adminName,
-                    targetUserID: userID, detail: "")
+        let entry = appendAudit(reportID: nil, action: "Lifted suspension", reason: reason, targetUserID: userID, detail: "")
         persist()
+        onCloud?(.lifted(userID: userID, entry))
         return true
     }
 
@@ -322,12 +352,14 @@ final class ModerationStore {
         accounts[index].suspendedUntil = Calendar.current.date(byAdding: .day, value: duration.days, to: Date())
     }
 
-    private func appendAudit(reportID: String?, action: String, reason: String, adminName: String,
-                             targetUserID: String?, detail: String) {
-        audit.append(AuditEntry(id: "au-" + UUID().uuidString.prefix(8).lowercased(),
-                                reportID: reportID, action: action,
-                                reason: reason.trimmingCharacters(in: .whitespacesAndNewlines),
-                                adminName: adminName, date: Date(), targetUserID: targetUserID, detail: detail))
+    private func appendAudit(reportID: String?, action: String, reason: String,
+                             targetUserID: String?, detail: String) -> AuditEntry {
+        let entry = AuditEntry(id: "au-" + UUID().uuidString.prefix(8).lowercased(),
+                               reportID: reportID, action: action,
+                               reason: reason.trimmingCharacters(in: .whitespacesAndNewlines),
+                               adminName: adminName, date: Date(), targetUserID: targetUserID, detail: detail)
+        audit.append(entry)
+        return entry
     }
 
     private func nextReportNumber() -> Int {

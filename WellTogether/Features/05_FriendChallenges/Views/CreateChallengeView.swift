@@ -81,7 +81,10 @@ struct CreateChallengeView: View {
             WTBottomBar {
                 if let challengeID {
                     PrimaryButton(title: "Save Changes", systemImage: "checkmark") {
-                        if vm.saveEdit(of: challengeID, into: store) { router.pop() }
+                        if vm.saveEdit(of: challengeID, into: store) {
+                            router.confirm("Challenge updated")
+                            router.pop()
+                        }
                     }
                     LinkButton(title: "Cancel") { router.pop() }
                 } else {
