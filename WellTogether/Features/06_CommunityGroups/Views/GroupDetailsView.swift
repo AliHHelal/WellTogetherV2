@@ -118,6 +118,7 @@ struct GroupDetailsView: View {
                                 router.popTo(.community(.discovery))
                                 community.deleteGroup(group.id)
                                 social.deletePosts(inGroup: group.id)
+                                router.confirm("Group deleted")
                                 env.refreshBadges()
                             },
                             onCancel: { showDeleteConfirm = false })
@@ -132,11 +133,17 @@ struct GroupDetailsView: View {
                 PrimaryButton(title: group.isPrivate ? "Request to Join" : "Join Group",
                               systemImage: group.isPrivate ? "lock.open.fill" : "person.badge.plus") {
                     if viewModel.join(group, into: community, notifications: notifications, env: env) == .joined {
+                        router.confirm("You joined \(group.name)")
                         router.push(.community(.groupFeed(groupID: group.id)))
+                    } else {
+                        router.confirm("Request sent to the host")
                     }
                 }
             case .pending:
-                SecondaryButton(title: "Cancel Request") { community.cancelRequest(group.id) }
+                SecondaryButton(title: "Cancel Request") {
+                    community.cancelRequest(group.id)
+                    router.confirm("Request cancelled")
+                }
             case .member, .host:
                 PrimaryButton(title: "Open Group Feed", systemImage: "text.bubble.fill") {
                     router.push(.community(.groupFeed(groupID: group.id)))

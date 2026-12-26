@@ -68,7 +68,7 @@ struct PostDetailsView: View {
                 unavailable(title: "Post not found", message: "It may have been deleted by its author.", groupID: nil)
             }
         }
-        .wtBackPill(post?.groupID != nil ? "Group Feed" : "Social Feed") { goBack() }
+        .wtBackPill(post?.groupID != nil ? "Group Feed" : "Social Feed")
         .onAppear {
             if startsWithReport && !didOpenReport, let post, post.authorID != SocialStore.meID {
                 didOpenReport = true
@@ -105,7 +105,7 @@ struct PostDetailsView: View {
                             .foregroundStyle(WTColor.textPrimary)
                             .fixedSize(horizontal: false, vertical: true)
                             .textSelection(.enabled)
-                        if post.hasImage == true { ImagePlaceholderTile() }
+                        if let url = post.imageURL { PostPhoto(url: url, authorName: names.name(post.authorID)) }
                         AttachedWorkoutCard(post: post)
                         if let badgeID = post.attachedBadgeID { AttachedBadgeRow(badgeID: badgeID) }
                         WTDivider()
@@ -142,7 +142,7 @@ struct PostDetailsView: View {
                 if isMine && ownedBySocial && AppConfig.showDeveloperTools {
                     LinkButton(title: "Demo: simulate a like and a comment", systemImage: "wand.and.stars") { simulateActivity(on: post) }
                 }
-                LinkButton(title: post.groupID != nil ? "Back to Group Feed" : "Back to Feed") { goBack() }
+                LinkButton(title: "Back") { goBack() }
             }
         }
         .overlay {
@@ -175,6 +175,7 @@ struct PostDetailsView: View {
                                 onConfirm: {
                                     showDelete = false
                                     social.deleteOwnPost(post.id)
+                                    router.confirm("Post deleted")
                                     goBack()
                                 },
                                 onCancel: { withAnimation(.easeOut(duration: 0.15)) { showDelete = false } })
@@ -310,7 +311,7 @@ struct PostDetailsView: View {
     private func unavailable(title: String, message: String, groupID: String?) -> some View {
         WTScreen(title: "Post") {
             EmptyStateView(systemImage: "eye.slash", title: title, message: message)
-            SecondaryButton(title: groupID != nil ? "Back to Group Feed" : "Back to Feed") { goBack() }
+            SecondaryButton(title: "Back") { goBack() }
         }
     }
 
@@ -340,12 +341,6 @@ struct PostDetailsView: View {
         }
     }
 
-    /// Back returns to the Group Feed for group posts, otherwise to the previous screen (the feed).
-    private func goBack() {
-        if let groupID = post?.groupID {
-            router.popTo(.community(.groupFeed(groupID: groupID)))
-        } else {
-            router.pop()
-        }
-    }
+    /// Always the screen the member came from: a feed, a profile or the notifications.
+    private func goBack() { router.pop() }
 }

@@ -24,7 +24,8 @@ struct SocialNames {
 
     func member(_ id: String) -> Member {
         if id == SocialStore.meID {
-            return Member(id: id, displayName: profile.profile.displayName, bio: profile.profile.bio)
+            let mine = profile.profile
+            return Member(id: id, displayName: mine.displayName, bio: mine.bio, avatarURL: mine.avatarURL, avatarSymbol: mine.avatarSymbol)
         }
         return social.member(id: id) ?? Member(id: id, displayName: "Member", bio: "")
     }
@@ -97,18 +98,13 @@ struct AttachedBadgeRow: View {
     }
 }
 
-/// Image placeholder (no uploaded media in demo mode).
-struct ImagePlaceholderTile: View {
+/// The photo on a post.
+struct PostPhoto: View {
+    let url: URL
+    let authorName: String
+
     var body: some View {
-        HStack(spacing: 8) {
-            Image(systemName: "photo").accessibilityHidden(true)
-            Text("Image attached")
-        }
-        .font(.footnote.weight(.semibold))
-        .foregroundStyle(WTColor.textSecondary)
-        .frame(maxWidth: .infinity, minHeight: 90)
-        .background(WTColor.surface2.opacity(0.6), in: RoundedRectangle(cornerRadius: WTRadius.chip, style: .continuous))
-        .accessibilityElement(children: .combine)
+        PictureBanner(url: url, accessibilityLabel: "Photo by \(authorName)")
     }
 }
 
@@ -143,7 +139,7 @@ struct PostCard: View {
                 .buttonStyle(.plain)
                 .accessibilityHint("Opens the post")
 
-                if post.hasImage == true { ImagePlaceholderTile() }
+                if let url = post.imageURL { PostPhoto(url: url, authorName: social.name(of: post.authorID)) }
                 AttachedWorkoutCard(post: post)
                 if let badgeID = post.attachedBadgeID { AttachedBadgeRow(badgeID: badgeID) }
 

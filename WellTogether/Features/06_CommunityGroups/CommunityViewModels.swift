@@ -95,6 +95,8 @@ final class CreateGroupViewModel {
     private(set) var category = CommunityStore.defaultCategories[0]
     var privacy: GroupPrivacy = .publicGroup
     var guidelines = ""
+    var photoURL: URL?
+    var isUploadingPhoto = false
     private(set) var showErrors = false
     /// Set when an existing group is being edited.
     private(set) var editingID: String?
@@ -108,6 +110,7 @@ final class CreateGroupViewModel {
         category = group.category
         privacy = group.isPrivate ? .privateGroup : .publicGroup
         guidelines = group.guidelines
+        photoURL = group.imageURL
     }
 
     static let nameRange = 3...40
@@ -156,7 +159,7 @@ final class CreateGroupViewModel {
     /// Validates and saves. The creator becomes the host. Returns the saved group, or nil if the form has errors.
     func save(into community: CommunityStore) -> CommunityGroup? {
         showErrors = true
-        guard isValid(community: community) else { return nil }
+        guard !isUploadingPhoto, isValid(community: community) else { return nil }
         if let editingID {
             return community.updateGroup(
                 id: editingID,
@@ -164,14 +167,16 @@ final class CreateGroupViewModel {
                 category: category,
                 about: about.trimmingCharacters(in: .whitespacesAndNewlines),
                 guidelines: guidelines.trimmingCharacters(in: .whitespacesAndNewlines),
-                isPrivate: privacy == .privateGroup)
+                isPrivate: privacy == .privateGroup,
+                imageURL: photoURL)
         }
         return community.createGroup(
             name: name.trimmingCharacters(in: .whitespaces),
             category: category,
             about: about.trimmingCharacters(in: .whitespacesAndNewlines),
             guidelines: guidelines.trimmingCharacters(in: .whitespacesAndNewlines),
-            isPrivate: privacy == .privateGroup)
+            isPrivate: privacy == .privateGroup,
+                imageURL: photoURL)
     }
 }
 

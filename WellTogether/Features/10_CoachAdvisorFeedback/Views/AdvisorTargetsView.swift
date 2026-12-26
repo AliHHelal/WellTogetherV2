@@ -11,6 +11,7 @@ struct AdvisorTargetsView: View {
     @Environment(SocialStore.self) private var social
     @Environment(ProfileStore.self) private var profile
     @Environment(NutritionStore.self) private var nutrition
+    @Environment(FeedbackStore.self) private var feedback
     @Environment(NotificationStore.self) private var notifications
     @Environment(Router.self) private var router
     @State private var vm = AdvisorTargetsViewModel()
@@ -23,9 +24,9 @@ struct AdvisorTargetsView: View {
             if !isAssigned {
                 EmptyStateView(systemImage: "person.crop.circle.badge.xmark", title: "Not assigned to you",
                                message: "You can only set targets for members on your own roster.")
-            } else if memberID != SocialStore.meID {
+            } else if !StaffRoster.canPlan(for: memberID) {
                 EmptyStateView(systemImage: "icloud.slash", title: "Not available for demo members",
-                               message: "This member's data isn't on this device. Targets reach other members once accounts are shared online.")
+                               message: "This member's data isn't on this device. Targets reach other members when the app is online.")
             } else if vm.isSaved {
                 InlineMessage(text: "Targets saved. \(memberName) has been told.", kind: .success)
             } else {
@@ -40,10 +41,10 @@ struct AdvisorTargetsView: View {
         }
         .safeAreaInset(edge: .bottom) {
             WTBottomBar {
-                if isAssigned && memberID == SocialStore.meID && !vm.isSaved {
+                if isAssigned && StaffRoster.canPlan(for: memberID) && !vm.isSaved {
                     PrimaryButton(title: "Save Targets") {
-                        _ = vm.save(for: memberID, role: session.role, advisorName: DemoAccount.account(for: .advisor)?.displayName ?? "Your advisor",
-                                    nutrition: nutrition, notifications: notifications)
+                        _ = vm.save(for: memberID, role: session.role, advisorName: session.nameForMembers,
+                                    nutrition: nutrition, feedback: feedback, notifications: notifications)
                     }
                     LinkButton(title: "Cancel") { router.pop() }
                 } else {
@@ -52,7 +53,7 @@ struct AdvisorTargetsView: View {
             }
         }
         .wtBackPill("Member Progress")
-        .onAppear { vm.load(nutrition.targets) }
+        .onAppear { vm.load(AdvisorDataAccess.targets(for: memberID, nutrition: nutrition)) }
         .staffOnly(.advisor)
     }
 }

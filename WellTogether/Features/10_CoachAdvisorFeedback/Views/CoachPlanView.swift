@@ -11,6 +11,7 @@ struct CoachPlanView: View {
     @Environment(SocialStore.self) private var social
     @Environment(ProfileStore.self) private var profile
     @Environment(PlanStore.self) private var plans
+    @Environment(FeedbackStore.self) private var feedback
     @Environment(WorkoutStore.self) private var workouts      // exercise library only
     @Environment(NotificationStore.self) private var notifications
     @Environment(Router.self) private var router
@@ -18,16 +19,15 @@ struct CoachPlanView: View {
     @State private var showDiscard = false
 
     private var memberName: String { StaffRoster.name(of: memberID, meName: profile.profile.displayName, social: social) }
-    private var coachName: String { DemoAccount.account(for: .fitnessCoach)?.displayName ?? "Your coach" }
 
     var body: some View {
         WTScreen(title: "Workout Plan", subtitle: "For \(memberName)") {
             if !StaffRoster.isAssigned(memberID, to: .coach) {
                 EmptyStateView(systemImage: "person.crop.circle.badge.xmark", title: "Not assigned to you",
                                message: "You can only plan for members on your own roster.")
-            } else if memberID != SocialStore.meID {
+            } else if !StaffRoster.canPlan(for: memberID) {
                 EmptyStateView(systemImage: "icloud.slash", title: "Not available for demo members",
-                               message: "This member's data isn't on this device. Plans reach other members once accounts are shared online.")
+                               message: "This member's data isn't on this device. Plans reach other members when the app is online.")
             } else if let saved = vm.savedName {
                 InlineMessage(text: "\(saved) was sent. \(memberName) can find it in Workout → Routines.", kind: .success)
             } else {
@@ -36,9 +36,10 @@ struct CoachPlanView: View {
         }
         .safeAreaInset(edge: .bottom) {
             WTBottomBar {
-                if vm.savedName == nil && memberID == SocialStore.meID {
+                if vm.savedName == nil && StaffRoster.canPlan(for: memberID) {
                     PrimaryButton(title: "Send Plan", systemImage: "paperplane.fill") {
-                        _ = vm.send(to: memberID, role: session.role, coachName: coachName, plans: plans, notifications: notifications)
+                        _ = vm.send(to: memberID, role: session.role, coachName: session.nameForMembers, plans: plans,
+                                    feedback: feedback, notifications: notifications)
                     }
                     LinkButton(title: "Cancel", action: leave)
                 } else {

@@ -8,7 +8,9 @@ import Observation
 // │ (Feature 12) and "Share Achievement" (Feature 8) already need it.        │
 // │                                                                          │
 // │ RULES                                                                    │
-// │  • Everything is saved with `Persistence` (key `wt.social.v1`).          │
+// │  • Demo mode saves with `Persistence` (key `wt.social.v1`). Online,      │
+// │    every change is also reported through `onCloud` and                   │
+// │    CommunityCloudSync puts back what the database has with `apply(...)`. │
 // │  • Group posts (`audience == .group` or a `groupID`) NEVER appear in the │
 // │    main feed. They only appear in that group's feed, which merges        │
 // │    `posts` where `groupID` is set (CommunityStore.feed(for:socialPosts:))│
@@ -103,7 +105,8 @@ struct Post: Identifiable, Codable, Hashable {
     // Added by Feature 7. All optional so posts saved earlier (also by CommunityStore) still decode.
     var challengeID: String? = nil
     var sharedWorkout: SharedWorkout? = nil
-    var hasImage: Bool? = nil
+    /// The attached photo (Cloudinary).
+    var imageURL: URL? = nil
     /// Set when the author changed the text (Sprint 4).
     var editedAt: Date? = nil
 
@@ -129,6 +132,14 @@ enum SocialError: Error, Equatable, LocalizedError {
     }
 }
 
+/// What the signed-in member did. CommunityCloudSync turns it into database writes.
+enum SocialChange {
+    case requested(String), cancelledRequest(to: String), accepted(String), declined(String), removedFriend(String)
+    case created(Post), edited(Post), deleted(Post)
+    case liked(Post, Bool)
+    case savedComment(PostComment, on: Post), deletedComment(PostComment, on: Post)
+}
+
 @Observable
 final class SocialStore {
     /// The signed-in member (same id as `CommunityStore.meID` and `ChallengeStore.meID`).
@@ -143,6 +154,9 @@ final class SocialStore {
     /// Comments added to posts this store does not own (e.g. CommunityStore's demo group posts).
     private(set) var extraComments: [String: [PostComment]]
 
+    /// Online only. nil in demo mode.
+    @ObservationIgnored var onCloud: ((SocialChange) -> Void)?
+
     private static let key = "social.v1"
 
     private struct Snapshot: Codable {
@@ -153,8 +167,13 @@ final class SocialStore {
     }
 
     init() {
-        directory = SocialSeed.members
-        if let saved = Persistence.load(Snapshot.self, key: Self.key) {
+        directory = Persistence.usesDemoData ? SocialSeed.members : []
+        if !Persistence.usesDemoData {
+            friendIDs = []
+            requests = []
+            posts = []
+            extraComments = [:]
+        } else if let saved = Persistence.load(Snapshot.self, key: Self.key) {
             friendIDs = saved.friendIDs
             requests = saved.requests
             posts = saved.posts
@@ -171,6 +190,13 @@ final class SocialStore {
         }
     }
 
+    // MARK: Showing what the database has (never sent back)
+
+    func apply(directory remote: [Member]) { directory = remote.filter { $0.id != Self.meID } }
+    func apply(friendIDs remote: Set<String>) { friendIDs = remote }
+    func apply(requests remote: [FriendRequest]) { requests = remote }
+    func apply(posts remote: [Post]) { posts = remote }
+
     // MARK: Directory
 
     func member(id: String) -> Member? { directory.first { $0.id == id } }
@@ -178,6 +204,7 @@ final class SocialStore {
 
     /// "@omar_a" — derived from the display name (same rule as `UserProfile.handle`).
     func handle(of id: String) -> String {
+        if let username = member(id: id)?.username, !username.isEmpty { return "@" + username }
         let parts = name(of: id).lowercased().split(separator: " ").map(String.init)
         let base = parts.first ?? "member"
         let tail = parts.dropFirst().first?.prefix(1) ?? ""
@@ -206,29 +233,35 @@ final class SocialStore {
         guard memberID != Self.meID, status(for: memberID) == .none else { return }
         requests.append(FriendRequest(memberID: memberID, direction: .outgoing))
         persist()
+        onCloud?(.requested(memberID))
     }
 
     func cancelRequest(to memberID: String) {
         requests.removeAll { $0.memberID == memberID && $0.direction == .outgoing }
         persist()
+        onCloud?(.cancelledRequest(to: memberID))
     }
 
     func accept(requestID: String) {
         guard let request = requests.first(where: { $0.id == requestID && $0.direction == .incoming }) else { return }
         friendIDs.insert(request.memberID)
-        requests.removeAll { $0.id == requestID }
+        requests.removeAll { $0.memberID == request.memberID }
         persist()
+        onCloud?(.accepted(request.memberID))
     }
 
     /// Removes only this request.
     func decline(requestID: String) {
+        guard let request = requests.first(where: { $0.id == requestID }) else { return }
         requests.removeAll { $0.id == requestID }
         persist()
+        onCloud?(.declined(request.memberID))
     }
 
     func removeFriend(_ memberID: String) {
-        friendIDs.remove(memberID)
+        guard friendIDs.remove(memberID) != nil else { return }
         persist()
+        onCloud?(.removedFriend(memberID))
     }
 
     // MARK: Posts — reading
@@ -263,9 +296,9 @@ final class SocialStore {
         feed(for: Self.meID, filterAuthorID: Self.meID, isHidden: isHidden)
     }
 
-    /// Badges a member chose to show publicly (demo data). Never goal progress or logs.
+    /// Badges a member shows publicly. Never goal progress or logs.
     func publicBadgeIDs(of memberID: String) -> [String] {
-        SocialSeed.publicBadges[memberID] ?? []
+        member(id: memberID)?.badges ?? (Persistence.usesDemoData ? SocialSeed.publicBadges[memberID] ?? [] : [])
     }
 
     /// Post comments plus any comments kept here for posts owned by another store.
@@ -287,7 +320,8 @@ final class SocialStore {
     /// Validates and publishes a post. Text is required (1…500 characters after trimming).
     /// A draft with a `groupID` always becomes a Group post.
     @discardableResult
-    func createPost(from draft: PostDraft, authorID: String, sharedWorkout: SharedWorkout? = nil) throws -> Post {
+    func createPost(from draft: PostDraft, authorID: String, sharedWorkout: SharedWorkout? = nil,
+                    imageURL: URL? = nil) throws -> Post {
         let text = draft.text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { throw SocialError.emptyText }
         guard text.count <= Self.maxPostLength else { throw SocialError.textTooLong(limit: Self.maxPostLength) }
@@ -299,17 +333,11 @@ final class SocialStore {
                         authorID: authorID, text: text, date: Date(), audience: audience,
                         attachedWorkoutID: draft.attachedWorkoutID, attachedBadgeID: draft.attachedBadgeID,
                         groupID: audience == .group ? draft.groupID : nil,
-                        challengeID: draft.challengeID, sharedWorkout: sharedWorkout)
+                        challengeID: draft.challengeID, sharedWorkout: sharedWorkout, imageURL: imageURL)
         posts.append(post)
         persist()
+        onCloud?(.created(post))
         return post
-    }
-
-    /// Image placeholder flag (no real upload in demo mode).
-    func setImagePlaceholder(_ on: Bool, for postID: String) {
-        guard let index = posts.firstIndex(where: { $0.id == postID }) else { return }
-        posts[index].hasImage = on ? true : nil
-        persist()
     }
 
     /// Like / unlike one of this store's posts. (Group demo posts are liked through CommunityStore.)
@@ -318,6 +346,7 @@ final class SocialStore {
         posts[index].likedByMe.toggle()
         posts[index].likeCount = max(0, posts[index].likeCount + (posts[index].likedByMe ? 1 : -1))
         persist()
+        onCloud?(.liked(posts[index], posts[index].likedByMe))
     }
 
     /// Adds a comment (1…300 characters). Works for this store's posts and for group demo posts.
@@ -334,6 +363,7 @@ final class SocialStore {
             extraComments[postID, default: []].append(comment)
         }
         persist()
+        if let post = post(id: postID) { onCloud?(.savedComment(comment, on: post)) }
         return comment
     }
 
@@ -344,6 +374,7 @@ final class SocialStore {
         posts.removeAll { $0.id == postID }
         extraComments[postID] = nil
         persist()
+        onCloud?(.deleted(post))
         return true
     }
 
@@ -365,6 +396,7 @@ final class SocialStore {
         posts[index].text = trimmed
         posts[index].editedAt = Date()
         persist()
+        onCloud?(.edited(posts[index]))
     }
 
     /// Changes one of MY comments.
@@ -378,13 +410,18 @@ final class SocialStore {
             comments[index].text = trimmed
             comments[index].editedAt = Date()
         }
+        if let post = post(id: postID), let comment = post.comments.first(where: { $0.id == commentID }), comment.text == trimmed {
+            onCloud?(.savedComment(comment, on: post))
+        }
     }
 
     /// Deletes one of MY comments.
     func deleteOwnComment(_ commentID: String, on postID: String) {
+        let deleted = post(id: postID)?.comments.first { $0.id == commentID && $0.authorID == Self.meID }
         changeComments(on: postID) { comments in
             comments.removeAll { $0.id == commentID && $0.authorID == Self.meID }
         }
+        if let deleted, let post = post(id: postID) { onCloud?(.deletedComment(deleted, on: post)) }
     }
 
     private func changeComments(on postID: String, _ change: (inout [PostComment]) -> Void) {
@@ -420,9 +457,9 @@ final class SocialStore {
     /// Ends the friendship and any request, then hides the person everywhere. They are not told.
     func block(_ memberID: String, in blocks: BlockStore) {
         guard memberID != Self.meID else { return }
-        friendIDs.remove(memberID)
-        requests.removeAll { $0.memberID == memberID }
-        persist()
+        removeFriend(memberID)
+        cancelRequest(to: memberID)
+        if let request = incomingRequest(from: memberID) { decline(requestID: request.id) }
         blocks.block(memberID)
     }
 
@@ -438,14 +475,14 @@ final class SocialStore {
 
 enum SocialSeed {
     static let members: [Member] = [
-        Member(id: "u-omar", displayName: "Omar Ali", bio: "Runner and weekend cyclist."),
-        Member(id: "u-sara", displayName: "Sara Khalid", bio: "Yoga in the morning, lifting in the evening."),
+        Member(id: "u-omar", displayName: "Omar Ali", bio: "Runner and weekend cyclist.", avatarSymbol: "figure.run"),
+        Member(id: "u-sara", displayName: "Sara Khalid", bio: "Yoga in the morning, lifting in the evening.", avatarSymbol: "figure.yoga"),
         Member(id: "u-noor", displayName: "Noor Hasan", bio: "Trying to hit 10k steps every day."),
         Member(id: "u-yousif", displayName: "Yousif Ahmed", bio: "New to the gym — all tips welcome!"),
         Member(id: "u-layla", displayName: "Layla Mahmood", bio: "Hydration queen."),
-        Member(id: "u-hamad", displayName: "Hamad Saleh", bio: "Powerlifting and coffee."),
-        Member(id: "u-mariam", displayName: "Mariam Jaber", bio: "Beginner swimmer."),
-        Member(id: "u-khalil", displayName: "Khalil Fakhro", bio: "Football on Thursdays."),
+        Member(id: "u-hamad", displayName: "Hamad Saleh", bio: "Powerlifting and coffee.", avatarSymbol: "figure.strengthtraining.traditional"),
+        Member(id: "u-mariam", displayName: "Mariam Jaber", bio: "Beginner swimmer.", avatarSymbol: "figure.pool.swim"),
+        Member(id: "u-khalil", displayName: "Khalil Fakhro", bio: "Football on Thursdays.", avatarSymbol: "figure.soccer"),
     ]
 
     /// Public achievements only (badge ids from `BadgeCatalog`).
@@ -459,6 +496,11 @@ enum SocialSeed {
         "u-khalil": ["community_starter"],
     ]
 
+    /// Public-domain photos from github.com/yuhonas/free-exercise-db.
+    private static func picture(_ name: String) -> URL? {
+        URL(string: "https://raw.githubusercontent.com/yuhonas/free-exercise-db/main/exercises/\(name)/0.jpg")
+    }
+
     static func posts() -> [Post] {
         let now = Date()
         func hoursAgo(_ h: Double) -> Date { now.addingTimeInterval(-h * 3600) }
@@ -468,7 +510,8 @@ enum SocialSeed {
                  comments: [PostComment(id: "pc-1", authorID: "u-sara", text: "Amazing pace, well done!", date: hoursAgo(2))]),
             Post(id: "post-2", authorID: "u-sara", text: "Leg day done. Who's joining the step challenge?",
                  date: hoursAgo(26), audience: .friends, likeCount: 7,
-                 sharedWorkout: SharedWorkout(name: "Leg Day", durationMinutes: 40, sets: 12, volumeKg: 3120)),
+                 sharedWorkout: SharedWorkout(name: "Leg Day", durationMinutes: 40, sets: 12, volumeKg: 3120),
+                 imageURL: picture("Goblet_Squat")),
             Post(id: "post-3", authorID: "u-noor", text: "Drinking more water has helped my sleep a lot.",
                  date: hoursAgo(50), audience: .publicPost, likeCount: 3),
             Post(id: "post-4", authorID: "u-layla", text: "New personal best on squats today! Slow and steady wins.",

@@ -11,7 +11,8 @@ import Observation
 // │                                                                          │
 // │ Public groups: joining is immediate. Private groups: the member sends a  │
 // │ request and the feed stays locked until the host approves it.            │
-// │ Saved to UserDefaults (demo mode); Firebase can sit behind the same API. │
+// │ Demo mode saves to UserDefaults. Online, every change is reported        │
+// │ through `onCloud` and CommunityCloudSync shows what the database has.    │
 // └──────────────────────────────────────────────────────────────────────────┘
 
 struct CommunityGroup: Identifiable, Codable, Hashable {
@@ -23,6 +24,10 @@ struct CommunityGroup: Identifiable, Codable, Hashable {
     var isPrivate: Bool
     var hostID: String
     var memberIDs: [String]
+    /// The group's picture (Cloudinary). Optional so older data still loads.
+    var imageURL: URL? = nil
+    /// Posts its host removed. The author keeps the post; the group no longer shows it.
+    var removedPostIDs: [String]? = nil
 }
 
 /// Someone asking to join a private group. Only the group's host sees and answers it.
@@ -44,6 +49,15 @@ enum GroupMembership: Hashable {
 enum JoinResult: Hashable {
     case joined
     case requested
+}
+
+/// What the signed-in member did. CommunityCloudSync turns it into database writes.
+enum GroupChange {
+    case created(CommunityGroup), updated(CommunityGroup), deleted(CommunityGroup)
+    case joined(CommunityGroup), left(CommunityGroup)
+    case requested(CommunityGroup), cancelledRequest(groupID: String)
+    case answered(GroupJoinRequest, approved: Bool, CommunityGroup)
+    case removedMember(String, CommunityGroup), removedPost(String, CommunityGroup)
 }
 
 @Observable
@@ -70,6 +84,9 @@ final class CommunityStore {
     /// Posts a host removed from their own group. The author keeps the post; the group no longer shows it.
     private(set) var hostRemovedPostIDs: Set<String> = []
 
+    /// Online only. nil in demo mode.
+    @ObservationIgnored var onCloud: ((GroupChange) -> Void)?
+
     private static let key = "community.v1"
 
     private struct Snapshot: Codable {
@@ -94,12 +111,26 @@ final class CommunityStore {
             likedPostIDs = saved.liked
             joinRequests = saved.joinRequests ?? []
             hostRemovedPostIDs = saved.hostRemoved ?? []
+        } else if !Persistence.usesDemoData {
+            groups = []
+            groupPosts = []
         } else {
             groups = CommunitySeed.groups
             groupPosts = CommunitySeed.posts()
             persist()
         }
     }
+
+    // MARK: Showing what the database has (never sent back)
+
+    func apply(groups remote: [CommunityGroup]) {
+        groups = remote.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+        joinedGroupIDs = Set(remote.filter { $0.memberIDs.contains(Self.meID) }.map(\.id))
+        hostRemovedPostIDs = Set(remote.flatMap { $0.removedPostIDs ?? [] })
+    }
+
+    func apply(myRequests: Set<String>) { pendingGroupIDs = myRequests }
+    func apply(joinRequests remote: [GroupJoinRequest]) { joinRequests = remote }
 
     // MARK: Lookups
 
@@ -138,15 +169,18 @@ final class CommunityStore {
         if group.isPrivate {
             pendingGroupIDs.insert(id)
             persist()
+            onCloud?(.requested(group))
             return .requested
         }
         addMember(to: id)
+        onCloud?(.joined(group))
         return .joined
     }
 
     func cancelRequest(_ id: String) {
         pendingGroupIDs.remove(id)
         persist()
+        onCloud?(.cancelledRequest(groupID: id))
     }
 
     /// Demo only: stands in for the host approving the member's request.
@@ -162,6 +196,7 @@ final class CommunityStore {
         joinedGroupIDs.remove(id)
         groups[index].memberIDs.removeAll { $0 == Self.meID }
         persist()
+        onCloud?(.left(groups[index]))
     }
 
     private func addMember(to id: String) {
@@ -199,34 +234,41 @@ final class CommunityStore {
             groups[index].memberIDs.append(request.memberID)
         }
         persist()
+        onCloud?(.answered(request, approved: approve, groups[index]))
     }
 
     func removeMember(_ memberID: String, from groupID: String) {
         guard isHost(groupID), memberID != Self.meID, let index = groups.firstIndex(where: { $0.id == groupID }) else { return }
         groups[index].memberIDs.removeAll { $0 == memberID }
         persist()
+        onCloud?(.removedMember(memberID, groups[index]))
     }
 
     func removePost(_ postID: String, from groupID: String) {
-        guard isHost(groupID) else { return }
+        guard isHost(groupID), let group = group(id: groupID) else { return }
         hostRemovedPostIDs.insert(postID)
         persist()
+        onCloud?(.removedPost(postID, group))
     }
 
-    func updateGroup(id: String, name: String, category: String, about: String, guidelines: String, isPrivate: Bool) -> CommunityGroup? {
+    func updateGroup(id: String, name: String, category: String, about: String, guidelines: String, isPrivate: Bool,
+                     imageURL: URL? = nil) -> CommunityGroup? {
         guard isHost(id), let index = groups.firstIndex(where: { $0.id == id }) else { return nil }
         groups[index].name = name
         groups[index].category = category
         groups[index].about = about
         groups[index].guidelines = guidelines
         groups[index].isPrivate = isPrivate
+        groups[index].imageURL = imageURL
         persist()
+        onCloud?(.updated(groups[index]))
         return groups[index]
     }
 
     /// Deletes the group and its discussion. Also call `social.deletePosts(inGroup:)`.
     func deleteGroup(_ id: String) {
-        guard isHost(id) else { return }
+        guard isHost(id), let group = group(id: id) else { return }
+        onCloud?(.deleted(group))   // first, while its requests and posts are still known
         groups.removeAll { $0.id == id }
         groupPosts.removeAll { $0.groupID == id }
         joinRequests.removeAll { $0.groupID == id }
@@ -238,14 +280,16 @@ final class CommunityStore {
 
     /// Saves a new group with the signed-in member as host and first member.
     @discardableResult
-    func createGroup(name: String, category: String, about: String, guidelines: String, isPrivate: Bool) -> CommunityGroup {
+    func createGroup(name: String, category: String, about: String, guidelines: String, isPrivate: Bool,
+                     imageURL: URL? = nil) -> CommunityGroup {
         let group = CommunityGroup(
             id: "grp-" + UUID().uuidString.prefix(8).lowercased(),
             name: name, category: category, about: about, guidelines: guidelines,
-            isPrivate: isPrivate, hostID: Self.meID, memberIDs: [Self.meID])
+            isPrivate: isPrivate, hostID: Self.meID, memberIDs: [Self.meID], imageURL: imageURL)
         groups.append(group)
         joinedGroupIDs.insert(group.id)
         persist()
+        onCloud?(.created(group))
         return group
     }
 
@@ -303,11 +347,17 @@ final class CommunityStore {
 // MARK: - Seed data
 
 enum CommunitySeed {
+    /// Public-domain photos from github.com/yuhonas/free-exercise-db.
+    private static func picture(_ name: String) -> URL? {
+        URL(string: "https://raw.githubusercontent.com/yuhonas/free-exercise-db/main/exercises/\(name)/0.jpg")
+    }
+
     static let groups: [CommunityGroup] = [
         CommunityGroup(id: "grp-1", name: "Beginner Lifters", category: "Strength",
                        about: "A friendly place for people new to strength training.",
                        guidelines: "Be kind. No body-shaming. Ask questions freely.",
-                       isPrivate: false, hostID: "u-sara", memberIDs: ["u-sara", "u-omar", "u-noor", "u-yousif"]),
+                       isPrivate: false, hostID: "u-sara", memberIDs: ["u-sara", "u-omar", "u-noor", "u-yousif"],
+                       imageURL: picture("Barbell_Bench_Press_-_Medium_Grip")),
         CommunityGroup(id: "grp-2", name: "Morning Runners", category: "Running",
                        about: "Early-bird runs and weekly meet-ups around Manama.",
                        guidelines: "Share routes safely and respect everyone's pace.",
@@ -315,7 +365,8 @@ enum CommunitySeed {
         CommunityGroup(id: "grp-3", name: "Mindful Movers", category: "Wellbeing",
                        about: "Yoga, stretching and stress-friendly routines.",
                        guidelines: "Keep it supportive. No medical advice.",
-                       isPrivate: true, hostID: "u-mariam", memberIDs: ["u-mariam", "u-layla", "u-sara"]),
+                       isPrivate: true, hostID: "u-mariam", memberIDs: ["u-mariam", "u-layla", "u-sara"],
+                       imageURL: picture("Plank")),
         CommunityGroup(id: "grp-4", name: "Weekend Cyclists", category: "Cycling",
                        about: "Saturday rides at an easy pace, with a coffee stop at the end.",
                        guidelines: "Wear a helmet. Follow traffic rules. Nobody gets left behind.",

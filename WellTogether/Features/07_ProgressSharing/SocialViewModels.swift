@@ -14,8 +14,8 @@ final class CreatePostViewModel {
     private let original: PostDraft
     private(set) var showErrors = false
     private(set) var submitError: String? = nil
-    private(set) var hasImage = false
-    private(set) var isPublishing = false
+    var photoURL: URL? = nil
+    var isUploadingPhoto = false
 
     init(draft: PostDraft) {
         var start = draft
@@ -52,7 +52,7 @@ final class CreatePostViewModel {
         return "Choose one of your groups."
     }
 
-    var hasEdits: Bool { draft != original || hasImage }
+    var hasEdits: Bool { draft != original || photoURL != nil }
 
     func setAudience(_ audience: PostAudience) {
         guard !isGroupLocked else { return }
@@ -70,24 +70,19 @@ final class CreatePostViewModel {
 
     func removeBadge() { draft.attachedBadgeID = nil }
 
-    func toggleImage() { hasImage.toggle() }
-
     /// Publishes through the store. Returns the post, or nil when validation failed (errors are shown).
     func publish(social: SocialStore, workouts: WorkoutStore) -> Post? {
         showErrors = true
         submitError = nil
         guard textError == nil, groupError == nil else { return nil }
-        isPublishing = true
-        defer { isPublishing = false }
+        guard !isUploadingPhoto else { return nil }
 
         // Freeze the public numbers too, so the card still shows if the session is later deleted.
         let snapshot = draft.attachedWorkoutID
             .flatMap { workouts.session(id: $0) }
             .map { SharedWorkout(name: $0.name, durationMinutes: $0.durationMinutes, sets: $0.totalSets, volumeKg: $0.volumeKg) }
         do {
-            let post = try social.createPost(from: draft, authorID: SocialStore.meID, sharedWorkout: snapshot)
-            if hasImage { social.setImagePlaceholder(true, for: post.id) }
-            return post
+            return try social.createPost(from: draft, authorID: SocialStore.meID, sharedWorkout: snapshot, imageURL: photoURL)
         } catch {
             submitError = error.localizedDescription
             return nil

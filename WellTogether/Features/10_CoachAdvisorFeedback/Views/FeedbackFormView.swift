@@ -47,10 +47,7 @@ struct FeedbackFormView: View {
         StaffRoster.name(of: memberID, meName: profile.profile.displayName, social: social)
     }
 
-    /// The signed-in staff member's name (from the demo account of their role).
-    private var senderName: String {
-        session.role.flatMap { DemoAccount.account(for: $0)?.displayName } ?? "Your coach"
-    }
+    private var senderName: String { session.nameForMembers }
 
     var body: some View {
         Group {
@@ -160,7 +157,7 @@ struct FeedbackFormView: View {
             VStack(alignment: .leading, spacing: WTSpace.m) {
                 ConfirmationHeader(systemImage: "checkmark",
                                    title: "Feedback sent",
-                                   message: "\(memberName) will see your message in their feedback inbox. \(memberID == SocialStore.meID ? "A notification has been sent." : "They are notified on their device.")")
+                                   message: "\(memberName) will see your message in their feedback inbox. A notification has been sent.")
                 WTCard {
                     VStack(alignment: .leading, spacing: 4) {
                         StatusPill(text: message.category, tint: WTColor.violet)

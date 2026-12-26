@@ -40,7 +40,7 @@ struct GroupHeaderCard: View {
     var body: some View {
         WTCard {
             HStack(alignment: .top, spacing: 14) {
-                IconTile(systemName: "person.3.fill", tint: WTColor.blue, size: 48)
+                PictureTile(url: group.imageURL, systemName: "person.3.fill", tint: WTColor.blue, size: 64)
                 VStack(alignment: .leading, spacing: 6) {
                     Text(group.name).wtHeading()
                     Text("\(group.category) · \(group.memberCountText)").wtSecondaryText()
@@ -62,8 +62,11 @@ struct GroupPersonAvatar: View {
     let name: String
     var size: CGFloat = 40
 
+    @Environment(SocialStore.self) private var social
+    @Environment(ProfileStore.self) private var profile
+
     var body: some View {
-        PersonAvatar(member: Member(id: id, displayName: name, bio: ""), size: size)
+        PersonAvatar(member: SocialNames(social: social, profile: profile).member(id), size: size)
     }
 }
 
@@ -134,6 +137,10 @@ struct GroupPostCard: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityHint("Opens the post")
+
+                if let url = post.imageURL { PostPhoto(url: url, authorName: authorName) }
+                AttachedWorkoutCard(post: post)
+                if let badgeID = post.attachedBadgeID { AttachedBadgeRow(badgeID: badgeID) }
 
                 WTDivider()
 

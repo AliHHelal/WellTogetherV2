@@ -33,15 +33,13 @@ struct CommunityDiscoveryView: View {
             VStack(alignment: .leading, spacing: WTSpace.m) {
                 WTSearchField(text: $vm.search, prompt: "Search communities")
 
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 8) {
-                        ForEach([CommunityDiscoveryViewModel.allCategories] + community.categories, id: \.self) { category in
-                            SelectableChip(title: category, isSelected: vm.category == category) {
-                                vm.category = category
-                            }
+                // Wraps onto a new line, so no category is cut off at the edge of the screen.
+                FlowLayout(spacing: 8) {
+                    ForEach([CommunityDiscoveryViewModel.allCategories] + community.categories, id: \.self) { category in
+                        SelectableChip(title: category, isSelected: vm.category == category) {
+                            vm.category = category
                         }
                     }
-                    .padding(.vertical, 2)
                 }
 
                 if results.isEmpty {
@@ -80,7 +78,7 @@ private struct GroupCard: View {
             WTCard {
                 VStack(alignment: .leading, spacing: 10) {
                     HStack(alignment: .top, spacing: 12) {
-                        IconTile(systemName: "person.3.fill", tint: WTColor.blue)
+                        PictureTile(url: group.imageURL, systemName: "person.3.fill", tint: WTColor.blue)
                         VStack(alignment: .leading, spacing: 2) {
                             Text(group.name).font(.body.weight(.semibold)).foregroundStyle(WTColor.textPrimary)
                             Text("\(group.category) · \(group.memberCountText)").wtSecondaryText()
