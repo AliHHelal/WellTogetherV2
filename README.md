@@ -33,7 +33,7 @@ Demo mode accounts: `member@`, `coach@`, `advisor@`, `admin@` `welltogether.app`
 | Feature | Folders | Owner |
 |---------|---------|-------|
 | Account, profile & analytics | 1, 12 | Ali |
-| Recommendations & AI wellness assistant | 9 | Ali |
+| Personalized recommendations & AI wellness assistant (advanced feature) | 9 | Ali |
 | Workout tracking | 2 | Amjad |
 | Nutrition & wellness goals | 3, 4 | Amjad |
 | Community & social feed | 6, 7 | Sayed |
@@ -41,7 +41,12 @@ Demo mode accounts: `member@`, `coach@`, `advisor@`, `admin@` `welltogether.app`
 | Challenges & badges | 5, 8 | Hussain |
 | Admin moderation | 11 | Hussain |
 
-Additional features: an online exercise library, an online food database, photos in posts and groups, and an AI wellness assistant.
+Additional features, separate from the 8 above:
+
+| Additional feature | Source | Developer |
+|---|---|---|
+| Online exercise library | wger | Amjad |
+| Online food database | USDA FoodData Central | Amjad |
 
 See [`docs/TEAM_GUIDE.md`](docs/TEAM_GUIDE.md).
 
