@@ -4,8 +4,8 @@ import Observation
 // ┌──────────────────────────────────────────────────────────────────────────┐
 // │ View models for a coach's workout plan and an advisor's nutrition        │
 // │ targets.  OWNER: Sayed Hadi (Coach & Advisor Feedback, Sprint 4)         │
-// │ Only the member on this device can receive them until accounts are       │
-// │ shared through Firebase; the screens say so for the demo members.        │
+// │ Online they are saved in the member's account (FeedbackCloudSync).       │
+// │ In demo mode only the member on this device can receive them.            │
 // └──────────────────────────────────────────────────────────────────────────┘
 
 @MainActor
@@ -43,11 +43,17 @@ final class CoachPlanViewModel {
 
     /// Re-checks the role and roster, saves the plan for the member and tells them.
     func send(to memberID: String, role: UserRole?, coachName: String,
-              plans: PlanStore, notifications: NotificationStore) -> Bool {
+              plans: PlanStore, feedback: FeedbackStore, notifications: NotificationStore) -> Bool {
         showErrors = true
-        guard role == .fitnessCoach, memberID == SocialStore.meID, StaffRoster.isAssigned(memberID, to: .coach) else { return false }
+        guard role == .fitnessCoach, StaffRoster.canPlan(for: memberID), StaffRoster.isAssigned(memberID, to: .coach) else { return false }
         let routine = WorkoutRoutine(name: trimmedName, exercises: items, source: .coach,
                                      note: note.trimmingCharacters(in: .whitespacesAndNewlines))
+        if let send = feedback.onCloud {
+            guard PlanStore.isValid(routine) else { return false }
+            send(.planned(routine, firstDay: plansFirstDay ? firstDay.startOfDay : nil, memberID: memberID))
+            savedName = routine.name
+            return true
+        }
         guard plans.saveRoutine(routine) else { return false }
         if plansFirstDay { plans.plan(routineID: routine.id, on: firstDay) }
         notifications.add(AppNotification(kind: .planUpdate, title: "New workout plan from \(coachName)",
@@ -79,9 +85,9 @@ final class AdvisorTargetsViewModel {
     }
 
     func save(for memberID: String, role: UserRole?, advisorName: String,
-              nutrition: NutritionStore, notifications: NotificationStore) -> Bool {
+              nutrition: NutritionStore, feedback: FeedbackStore, notifications: NotificationStore) -> Bool {
         error = nil
-        guard role == .advisor, memberID == SocialStore.meID, StaffRoster.isAssigned(memberID, to: .advisor) else {
+        guard role == .advisor, StaffRoster.canPlan(for: memberID), StaffRoster.isAssigned(memberID, to: .advisor) else {
             error = "You can only set targets for members assigned to you."
             return false
         }
@@ -90,10 +96,17 @@ final class AdvisorTargetsViewModel {
             error = "Fill in all four targets with numbers."
             return false
         }
-        guard nutrition.setTargets(NutritionTargets(calories: kcal, protein: p, carbs: c, fat: f), by: .advisor) else {
+        let targets = NutritionTargets(calories: kcal, protein: p, carbs: c, fat: f)
+        guard targets.isValid else {
             error = "Use 1,000–6,000 kcal, up to 400 g protein, 900 g carbs and 300 g fat."
             return false
         }
+        if let send = feedback.onCloud {
+            send(.setTargets(targets, memberID: memberID))
+            isSaved = true
+            return true
+        }
+        nutrition.setTargets(targets, by: .advisor)
         notifications.add(AppNotification(kind: .planUpdate, title: "New nutrition targets",
                                           body: "\(advisorName) set \(Format.number(kcal)) kcal a day."))
         isSaved = true

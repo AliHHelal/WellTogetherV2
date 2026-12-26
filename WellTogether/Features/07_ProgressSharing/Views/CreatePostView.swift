@@ -77,7 +77,7 @@ struct CreatePostView: View {
                     }
                 }
 
-                imageSection
+                PhotoField(url: $vm.photoURL, isUploading: $vm.isUploadingPhoto)
                 workoutSection
 
                 Label("Private meals, check-ins and notes are never included.", systemImage: "lock.fill")
@@ -87,7 +87,7 @@ struct CreatePostView: View {
         }
         .safeAreaInset(edge: .bottom) {
             WTBottomBar {
-                PrimaryButton(title: vm.isPublishing ? "Publishing…" : "Publish Post", isEnabled: !vm.isPublishing) {
+                PrimaryButton(title: vm.isUploadingPhoto ? "Uploading photo…" : "Publish Post", isEnabled: !vm.isUploadingPhoto) {
                     publish()
                 }
                 SecondaryButton(title: "Cancel") { cancel() }
@@ -193,27 +193,6 @@ struct CreatePostView: View {
         }
     }
 
-    private var imageSection: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            if vm.hasImage {
-                ImagePlaceholderTile()
-            }
-            Button {
-                vm.toggleImage()
-            } label: {
-                Label(vm.hasImage ? "Remove image" : "Add image (optional)",
-                      systemImage: vm.hasImage ? "xmark.circle" : "photo.badge.plus")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(WTColor.textPrimary)
-                    .frame(maxWidth: .infinity, minHeight: 52)
-                    .wtGlass(radius: WTRadius.control)
-            }
-            .buttonStyle(.plain)
-            Text("Image placeholder only — demo mode does not upload media.")
-                .font(.caption).foregroundStyle(WTColor.textMuted)
-        }
-    }
-
     private var workoutSection: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("Attached workout").wtSectionLabel()
@@ -250,6 +229,7 @@ struct CreatePostView: View {
             community.syncMyPostCount(from: social.posts)   // "Community Voice" badge input
         }
         env.refreshBadges()
+        router.confirm("Post shared")
         router.pop()
     }
 

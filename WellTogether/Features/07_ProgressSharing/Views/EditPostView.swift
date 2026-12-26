@@ -52,6 +52,7 @@ struct EditPostView: View {
     private func save() {
         do {
             try social.updateOwnPost(postID, text: text)
+            router.confirm("Post updated")
             router.pop()
         } catch {
             self.error = error.localizedDescription

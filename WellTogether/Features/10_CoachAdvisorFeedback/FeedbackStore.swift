@@ -106,6 +106,22 @@ enum FeedbackError: Error, Equatable, LocalizedError {
     }
 }
 
+/// Someone who looks after the signed-in member.
+struct SupportPerson: Identifiable, Hashable {
+    var id: String
+    var name: String
+    var role: UserRole
+}
+
+/// What the signed-in person did. FeedbackCloudSync turns it into database writes.
+enum FeedbackChange {
+    case sent(FeedbackMessage)
+    case replied(FeedbackReply, to: FeedbackMessage)
+    case opened(FeedbackMessage)
+    case planned(WorkoutRoutine, firstDay: Date?, memberID: String)
+    case setTargets(NutritionTargets, memberID: String)
+}
+
 @Observable
 final class FeedbackStore {
     static let minSubject = 3
@@ -118,11 +134,25 @@ final class FeedbackStore {
 
     private(set) var messages: [FeedbackMessage]
     private(set) var replies: [FeedbackReply]
+    /// The member's own coach and advisor.
+    private(set) var supportTeam: [SupportPerson]
+
+    /// Online only. nil in demo mode.
+    @ObservationIgnored var onCloud: ((FeedbackChange) -> Void)?
 
     private static let key = "feedback.v1"
     private static let repliesKey = "feedback.replies"
 
     init() {
+        supportTeam = Persistence.usesDemoData
+            ? [UserRole.fitnessCoach, .advisor].compactMap { role in
+                DemoAccount.account(for: role).map { SupportPerson(id: "staff-\(role.rawValue)", name: $0.displayName, role: role) }
+            } : []
+        guard Persistence.usesDemoData else {
+            messages = []
+            replies = []
+            return
+        }
         replies = Persistence.load([FeedbackReply].self, key: Self.repliesKey) ?? []
         if let saved = Persistence.load([FeedbackMessage].self, key: Self.key) {
             messages = saved
@@ -130,6 +160,13 @@ final class FeedbackStore {
             messages = FeedbackSeed.messages()
         }
     }
+
+    /// Shows what the database has. Never sent back.
+    func apply(messages remote: [FeedbackMessage], replies remoteReplies: [FeedbackReply]) {
+        messages = remote
+        replies = remoteReplies
+    }
+    func apply(supportTeam remote: [SupportPerson]) { supportTeam = remote }
 
     func message(id: String) -> FeedbackMessage? { messages.first { $0.id == id } }
 
@@ -157,6 +194,7 @@ final class FeedbackStore {
         guard let index = messages.firstIndex(where: { $0.id == id }), !messages[index].isRead else { return }
         messages[index].isRead = true
         persist()
+        onCloud?(.opened(messages[index]))
     }
 
     // MARK: Replies
@@ -196,8 +234,10 @@ final class FeedbackStore {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { throw FeedbackError.emptyReply }
         guard trimmed.count <= Self.maxReply else { throw FeedbackError.replyTooLong }
-        replies.append(FeedbackReply(feedbackID: message.id, isFromMember: isFromMember, senderName: senderName, text: trimmed))
+        let reply = FeedbackReply(feedbackID: message.id, isFromMember: isFromMember, senderName: senderName, text: trimmed)
+        replies.append(reply)
         Persistence.save(replies, key: Self.repliesKey)
+        onCloud?(.replied(reply, to: message))
     }
 
     /// Marks the other side's replies as read when a conversation is opened.
@@ -208,7 +248,9 @@ final class FeedbackStore {
             replies[index].isRead = true
             changed = true
         }
-        if changed { Persistence.save(replies, key: Self.repliesKey) }
+        guard changed else { return }
+        Persistence.save(replies, key: Self.repliesKey)
+        if let message = message(id: feedbackID) { onCloud?(.opened(message)) }
     }
 
     // MARK: Sending (Feature 10)
@@ -243,6 +285,7 @@ final class FeedbackStore {
             date: Date(), isRead: false, memberID: memberID)
         messages.append(message)
         persist()
+        onCloud?(.sent(message))
 
         // The member on this device gets an in-app notification (opens Feedback Details).
         if memberID == SocialStore.meID {

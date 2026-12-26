@@ -1,4 +1,5 @@
 import Foundation
+import Observation
 
 // ┌──────────────────────────────────────────────────────────────────────────┐
 // │ Staff data access (Feature 10 · Sayed Hadi).                             │
@@ -9,9 +10,10 @@ import Foundation
 // │ So coach screens cannot render meals / check-ins (they never receive     │
 // │ those stores) and advisor screens cannot render sets or loads.           │
 // │                                                                          │
-// │ Demo roster: the member on this device ("me") has real data from the     │
-// │ stores; the other assigned members use fixed demo summaries below.       │
-// │ Later the backend decides who is assigned (backend/scripts/assign-staff).│
+// │ Online, `StaffRoster.live` holds the assigned members and their data     │
+// │ (FeedbackCloudSync fills it; backend/scripts/assign-staff.mjs assigns).  │
+// │ Demo mode: "me" has real data from the stores and the other members use  │
+// │ the fixed demo summaries below.                                          │
 // └──────────────────────────────────────────────────────────────────────────┘
 
 struct AssignedMember: Identifiable, Hashable {
@@ -19,13 +21,36 @@ struct AssignedMember: Identifiable, Hashable {
     let name: String
 }
 
+/// Online: the members assigned to the signed-in coach or advisor.
+/// Each member has only the stores that the role may read; the others stay nil.
+@Observable
+final class StaffLiveData {
+    struct Record {
+        var weeklyTarget = 3
+        var workouts: WorkoutStore?        // coach
+        var nutrition: NutritionStore?     // advisor
+        var wellness: WellnessStore?       // advisor
+    }
+
+    var memberIDs: [String] = []
+    var records: [String: Record] = [:]
+}
+
 enum StaffRoster {
+    /// nil in demo mode and for members.
+    static var live: StaffLiveData?
+
     static let coachMemberIDs = [SocialStore.meID, "u-sara", "u-omar", "u-noor"]
     static let advisorMemberIDs = [SocialStore.meID, "u-sara", "u-omar", "u-layla"]
 
     static func memberIDs(for context: StaffContext) -> [String] {
-        context == .coach ? coachMemberIDs : advisorMemberIDs
+        if let live { return live.memberIDs }
+        guard Persistence.usesDemoData else { return [] }
+        return context == .coach ? coachMemberIDs : advisorMemberIDs
     }
+
+    /// A plan or targets can be saved for this member (the other demo members have no account).
+    static func canPlan(for memberID: String) -> Bool { live != nil || memberID == SocialStore.meID }
 
     static func isAssigned(_ memberID: String, to context: StaffContext) -> Bool {
         memberIDs(for: context).contains(memberID)
@@ -80,8 +105,11 @@ enum CoachDataAccess {
                          workouts: WorkoutStore, myWeeklyTarget: Int) -> TrainingSummary {
         let start = Date().startOfDay.daysAgo(period.rawValue - 1)
         let week = Date().weekInterval
+        let record = StaffRoster.live?.records[memberID]
 
-        if memberID == SocialStore.meID {
+        if memberID == SocialStore.meID || StaffRoster.live != nil {
+            let workouts = record?.workouts ?? workouts
+            let myWeeklyTarget = record?.weeklyTarget ?? myWeeklyTarget
             let all = workouts.sortedSessions.map {
                 TrainingSessionSummary(id: $0.id, name: $0.name, date: $0.date, minutes: $0.durationMinutes,
                                        sets: $0.totalSets, volumeKg: $0.volumeKg)
@@ -133,12 +161,20 @@ struct NutritionWellnessSummary: Hashable {
 }
 
 enum AdvisorDataAccess {
+    /// The member's daily targets, for the targets form.
+    static func targets(for memberID: String, nutrition: NutritionStore) -> NutritionTargets {
+        StaffRoster.live?.records[memberID]?.nutrition?.targets ?? nutrition.targets
+    }
+
     /// Nutrition and wellness ONLY. There is deliberately no WorkoutStore parameter.
     static func nutritionWellness(for memberID: String, period: ReviewPeriod,
                                   nutrition: NutritionStore, wellness: WellnessStore) -> NutritionWellnessSummary {
         let days = (0..<period.rawValue).map { Date().startOfDay.daysAgo($0) }
+        let record = StaffRoster.live?.records[memberID]
 
-        if memberID == SocialStore.meID {
+        if memberID == SocialStore.meID || StaffRoster.live != nil {
+            let nutrition = record?.nutrition ?? nutrition
+            let wellness = record?.wellness ?? wellness
             let calorieDays = days.map { nutrition.totals(on: $0).calories }.filter { $0 > 0 }
             let checkIns = days.compactMap { wellness.checkIns[$0.dayKey] }
             let water = checkIns.map(\.waterML).filter { $0 > 0 }

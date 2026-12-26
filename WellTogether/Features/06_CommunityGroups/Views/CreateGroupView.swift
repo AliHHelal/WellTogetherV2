@@ -47,6 +47,9 @@ struct CreateGroupView: View {
                     }
                 }
 
+                SectionLabel("Group picture").padding(.top, WTSpace.xs)
+                PhotoField(url: $vm.photoURL, isUploading: $vm.isUploadingPhoto)
+
                 SectionLabel("Category").padding(.top, WTSpace.xs)
                 FlowLayout(spacing: 8) {
                     ForEach(community.categories, id: \.self) { category in
@@ -79,8 +82,10 @@ struct CreateGroupView: View {
         }
         .safeAreaInset(edge: .bottom) {
             WTBottomBar {
-                PrimaryButton(title: isEditing ? "Save Changes" : "Create Group", systemImage: isEditing ? "checkmark" : "plus") {
+                PrimaryButton(title: isEditing ? "Save Changes" : "Create Group", systemImage: isEditing ? "checkmark" : "plus",
+                              isEnabled: !vm.isUploadingPhoto) {
                     guard let group = vm.save(into: community) else { return }
+                    router.confirm(isEditing ? "Group updated" : "Group created")
                     if isEditing {
                         router.pop()
                     } else {

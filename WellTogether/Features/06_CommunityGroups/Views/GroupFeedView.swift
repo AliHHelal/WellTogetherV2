@@ -106,6 +106,7 @@ struct GroupFeedView: View {
                     onConfirm: {
                         showLeaveConfirm = false
                         community.leave(group.id)
+                        router.confirm("You left the group")
                         env.refreshBadges()
                         router.popTo(.community(.discovery))
                     },

@@ -109,11 +109,14 @@ struct FeedbackInboxView: View {
         WTCard {
             VStack(alignment: .leading, spacing: 12) {
                 Text("Your support team").wtSectionLabel()
-                teamRow(name: DemoAccount.account(for: .fitnessCoach)?.displayName ?? "Your coach",
-                        role: "Fitness Coach", scope: "Sees training data only")
-                WTDivider()
-                teamRow(name: DemoAccount.account(for: .advisor)?.displayName ?? "Your advisor",
-                        role: "Advisor", scope: "Sees nutrition and wellness only")
+                if feedback.supportTeam.isEmpty {
+                    Text("You don't have a coach or advisor yet.").wtSecondaryText()
+                }
+                ForEach(feedback.supportTeam) { person in
+                    if person != feedback.supportTeam.first { WTDivider() }
+                    teamRow(name: person.name, role: person.role.title,
+                            scope: person.role == .advisor ? "Sees nutrition and wellness only" : "Sees training data only")
+                }
             }
         }
     }
