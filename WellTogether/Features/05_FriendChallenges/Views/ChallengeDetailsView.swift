@@ -183,7 +183,7 @@ struct ChallengeDetailsView: View {
                     }
                     ForEach(challenge.pendingInviteeIDs, id: \.self) { id in
                         WTDivider()
-                        PendingInviteeRow(memberID: id, name: social.name(of: id))
+                        PendingInviteeRow(memberID: id, name: ChallengeNames.display(id, social: social))
                     }
                 }
             }
