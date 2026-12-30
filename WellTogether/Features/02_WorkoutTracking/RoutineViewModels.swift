@@ -103,7 +103,7 @@ final class RoutineEditorViewModel {
     }
 
     /// Validates and saves. Returns true when the routine was stored.
-    func save(into plans: PlanStore, unit: WeightUnit) -> Bool {
+    func save(into plans: PlanStore, workouts: WorkoutStore, unit: WeightUnit) -> Bool {
         showErrors = true
         var exercises = items
         for index in exercises.indices {
@@ -114,6 +114,8 @@ final class RoutineEditorViewModel {
         routine.name = trimmedName
         routine.exercises = exercises
         routine.note = note.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard PlanStore.isValid(routine) else { return false }
+        for exercise in exercises { workouts.saveIfOnline(exercise.exerciseID) }
         return plans.saveRoutine(routine)
     }
 }

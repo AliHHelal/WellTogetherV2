@@ -73,14 +73,12 @@ struct ReportDetailsView: View {
             }
         }
         .safeAreaInset(edge: .bottom) {
-            WTBottomBar {
-                if report.status == .open {
+            if report.status == .open {
+                WTBottomBar {
                     PrimaryButton(title: "Review & Confirm Action", systemImage: "checkmark.shield") {
                         withAnimation(.easeOut(duration: 0.15)) { vm.review() }
                     }
                     LinkButton(title: "Cancel Review") { router.popTo(.admin(.reportedContent)) }
-                } else {
-                    SecondaryButton(title: "Back to Reported Content") { router.popTo(.admin(.reportedContent)) }
                 }
             }
         }

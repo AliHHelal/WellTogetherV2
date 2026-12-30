@@ -13,8 +13,6 @@ import SwiftUI
 //   • Search audit — Searches decisions without modifying them.
 //   • Audit entries — Expand in place to show the immutable record and reason.
 //   • Return to Report Queue button — Opens the updated queue → Reported Content.
-//   • Back to Admin Dashboard button — Returns to the overview → Admin
-//     Dashboard.
 //
 // Read-only: ModerationStore.audit has no edit or delete method, and this screen has no edit control.
 // Opened from User Management → View User Audit History, it shows only that account's entries.
@@ -78,7 +76,6 @@ struct ModerationHistoryView: View {
                 PrimaryButton(title: "Return to Report Queue", systemImage: "flag.fill") {
                     router.popTo(.admin(.reportedContent))
                 }
-                SecondaryButton(title: "Back to Admin Dashboard") { router.popToRoot() }
             }
         }
         .wtBackPill("Admin Dashboard")

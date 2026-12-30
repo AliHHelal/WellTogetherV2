@@ -120,6 +120,7 @@ enum SocialError: Error, Equatable, LocalizedError {
     case missingGroup
     case postNotFound
     case notAllowed
+    case offensive
 
     var errorDescription: String? {
         switch self {
@@ -128,6 +129,7 @@ enum SocialError: Error, Equatable, LocalizedError {
         case .missingGroup: return "Choose a group for this post."
         case .postNotFound: return "This post is no longer available."
         case .notAllowed: return "You can only change your own posts."
+        case .offensive: return TextFilter.message
         }
     }
 }
@@ -325,6 +327,7 @@ final class SocialStore {
         let text = draft.text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { throw SocialError.emptyText }
         guard text.count <= Self.maxPostLength else { throw SocialError.textTooLong(limit: Self.maxPostLength) }
+        guard TextFilter.isClean(text) else { throw SocialError.offensive }
 
         let audience: PostAudience = draft.groupID != nil ? .group : draft.audience
         if audience == .group && draft.groupID == nil { throw SocialError.missingGroup }
@@ -355,6 +358,7 @@ final class SocialStore {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { throw SocialError.emptyText }
         guard trimmed.count <= Self.maxCommentLength else { throw SocialError.textTooLong(limit: Self.maxCommentLength) }
+        guard TextFilter.isClean(trimmed) else { throw SocialError.offensive }
 
         let comment = PostComment(id: "c-" + UUID().uuidString.prefix(8).lowercased(), authorID: authorID, text: trimmed)
         if let index = posts.firstIndex(where: { $0.id == postID }) {
@@ -392,6 +396,7 @@ final class SocialStore {
         guard posts[index].authorID == Self.meID else { throw SocialError.notAllowed }
         guard !trimmed.isEmpty else { throw SocialError.emptyText }
         guard trimmed.count <= Self.maxPostLength else { throw SocialError.textTooLong(limit: Self.maxPostLength) }
+        guard TextFilter.isClean(trimmed) else { throw SocialError.offensive }
         guard trimmed != posts[index].text else { return }
         posts[index].text = trimmed
         posts[index].editedAt = Date()
@@ -404,6 +409,7 @@ final class SocialStore {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { throw SocialError.emptyText }
         guard trimmed.count <= Self.maxCommentLength else { throw SocialError.textTooLong(limit: Self.maxCommentLength) }
+        guard TextFilter.isClean(trimmed) else { throw SocialError.offensive }
         changeComments(on: postID) { comments in
             guard let index = comments.firstIndex(where: { $0.id == commentID && $0.authorID == Self.meID }),
                   comments[index].text != trimmed else { return }

@@ -53,6 +53,20 @@ enum ChallengeType: String, Codable, CaseIterable, Identifiable, Hashable {
         case .distance: return 25
         }
     }
+
+    /// The smallest and largest total that make sense for a whole challenge.
+    var targetRange: ClosedRange<Double> {
+        switch self {
+        case .steps: return 1_000...1_000_000
+        case .workouts: return 1...100
+        case .activeMinutes: return 10...20_000
+        case .water: return 500...500_000
+        case .distance: return 1...2_000
+        }
+    }
+
+    /// Half a step or half a workout doesn't exist. Only distance can be "5.5".
+    var usesWholeNumbers: Bool { self != .distance }
 }
 
 enum ChallengeVisibility: String, Codable, CaseIterable, Identifiable, Hashable {

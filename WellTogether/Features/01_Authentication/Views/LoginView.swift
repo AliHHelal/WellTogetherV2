@@ -47,6 +47,12 @@ struct LoginView: View {
                     .textContentType(.password)
                     .submitLabel(.go)
                     .onSubmit { submit() }
+
+                HStack {
+                    Spacer(minLength: 0)
+                    LinkButton(title: "Forgot Password?") { router.push(.auth(.forgotPassword)) }
+                        .fixedSize()
+                }
             }
             .onChange(of: vm.email) { _, _ in vm.fieldsChanged() }
             .onChange(of: vm.password) { _, _ in vm.fieldsChanged() }
@@ -54,10 +60,7 @@ struct LoginView: View {
         .safeAreaInset(edge: .bottom) {
             WTBottomBar {
                 PrimaryButton(title: vm.isSubmitting ? "Signing in…" : "Login", isEnabled: !vm.isSubmitting) { submit() }
-                HStack(spacing: 0) {
-                    LinkButton(title: "Forgot Password?") { router.push(.auth(.forgotPassword)) }
-                    LinkButton(title: "New here? Sign Up") { router.push(.auth(.signUp)) }
-                }
+                LinkButton(title: "New here? Sign Up") { router.push(.auth(.signUp)) }
             }
         }
         .wtBackPill("Welcome")
