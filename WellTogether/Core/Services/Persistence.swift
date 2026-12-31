@@ -22,11 +22,13 @@ enum Persistence {
     private static var prefix: String { isOnline ? "\(root)online.\(accountID ?? "none")." : root }
     private static func isKept(_ key: String) -> Bool { !isOnline || deviceKeys.contains(key) }
 
+    /// Saves a value on the device.
     static func save<T: Encodable>(_ value: T, key: String) {
         guard isKept(key), let data = try? JSONEncoder().encode(value) else { return }
         UserDefaults.standard.set(data, forKey: prefix + key)
     }
 
+    /// Reads a saved value. nil when there is none.
     static func load<T: Decodable>(_ type: T.Type, key: String) -> T? {
         guard isKept(key), let data = UserDefaults.standard.data(forKey: prefix + key) else { return nil }
         return try? JSONDecoder().decode(type, from: data)

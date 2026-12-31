@@ -108,6 +108,7 @@ private struct ConfirmationBanner: View {
     }
 }
 
+/// The small bar shown while there is no internet.
 private struct OfflineBanner: View {
     var body: some View {
         Label("You're offline. Changes are sent when you reconnect.", systemImage: "wifi.slash")

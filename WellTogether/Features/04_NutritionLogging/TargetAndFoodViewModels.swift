@@ -12,12 +12,14 @@ final class NutritionTargetsViewModel {
     private(set) var error: String?
     private var loaded = false
 
+    /// Fills the form once with the current targets.
     func load(from store: NutritionStore) {
         guard !loaded else { return }
         loaded = true
         fill(store.targets)
     }
 
+    /// Shows these targets in the four fields.
     func fill(_ targets: NutritionTargets) {
         calories = FieldText.number(targets.calories)
         protein = FieldText.number(targets.protein)
@@ -33,6 +35,7 @@ final class NutritionTargetsViewModel {
         return p * 4 + c * 4 + f * 9
     }
 
+    /// Checks the four numbers and saves them.
     func save(into store: NutritionStore) -> Bool {
         guard let kcal = Format.parse(calories), let p = Format.parse(protein),
               let c = Format.parse(carbs), let f = Format.parse(fat) else {
@@ -62,12 +65,14 @@ final class CustomFoodViewModel {
 
     private var trimmedName: String { name.trimmingCharacters(in: .whitespacesAndNewlines) }
 
+    /// Reads a number from 0 to the limit, or nil.
     private func number(_ text: String, max limit: Double) -> Double? {
         let trimmed = text.trimmingCharacters(in: .whitespaces)
         guard let value = Format.parse(trimmed), value >= 0, value <= limit else { return nil }
         return value
     }
 
+    /// The message under the name field.
     func nameError(in store: NutritionStore) -> String? {
         guard showErrors else { return nil }
         if trimmedName.isEmpty { return "Give the food a name." }
@@ -79,6 +84,7 @@ final class CustomFoodViewModel {
         store.foods.contains { $0.name.caseInsensitiveCompare(trimmedName) == .orderedSame }
     }
 
+    /// The message under the serving size.
     var gramsError: String? {
         guard showErrors else { return nil }
         guard let value = number(grams, max: 5_000), value > 0 else { return "Enter the grams in one serving." }

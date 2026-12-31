@@ -9,6 +9,7 @@ enum RecommendationRoute: FeatureRoute {
     case assistant(contextID: String?)
     case weeklyReview
 
+    /// Opens the right screen for each route.
     @ViewBuilder var destination: some View {
         switch self {
         case .dashboard: RecommendationsDashboardView()
@@ -19,6 +20,7 @@ enum RecommendationRoute: FeatureRoute {
         }
     }
 
+    /// Example routes for the developer menu.
     static var samples: [RecommendationRoute] {
         [
             .dashboard,

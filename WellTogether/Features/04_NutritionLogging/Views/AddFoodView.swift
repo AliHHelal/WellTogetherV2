@@ -20,6 +20,7 @@ import SwiftUI
 //     Diary.
 //   • Cancel link — Discards unsaved changes → Food Search / Meal Diary.
 
+/// The screen for the amount and the meal.
 struct AddFoodView: View {
     let foodID: String
     let entryID: String?

@@ -10,6 +10,7 @@ import PhotosUI
 // │     PhotoField(url: $vm.photoURL, isUploading: $vm.isUploadingPhoto)     │
 // └──────────────────────────────────────────────────────────────────────────┘
 
+/// Lets the user add or change the photo of a post or a group.
 struct PhotoField: View {
     @Binding var url: URL?
     /// Lets the form disable its Save button while a photo is on its way.
@@ -76,6 +77,7 @@ struct PhotoField: View {
     }
 }
 
+/// Gives the uploaded photo's address back to the form.
 @MainActor
 private struct FormPhotoSaver: AvatarSaving {
     let save: (URL) -> Void

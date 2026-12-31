@@ -5,9 +5,11 @@ import SwiftUI
 //
 // A chronological list of earned badges. Incomplete badges stay on the dashboard.
 
+/// The time filter of the badge history.
 private enum HistoryPeriod: Hashable, CaseIterable {
     case days30, days90, all
 
+    /// The text on the filter.
     var label: String {
         switch self {
         case .days30: return "30 days"
@@ -16,6 +18,7 @@ private enum HistoryPeriod: Hashable, CaseIterable {
         }
     }
 
+    /// The number of days, or nil for all.
     var days: Int? {
         switch self {
         case .days30: return 30
@@ -25,6 +28,7 @@ private enum HistoryPeriod: Hashable, CaseIterable {
     }
 }
 
+/// The screen with the earned badges by date.
 struct AchievementHistoryView: View {
     @Environment(AppEnvironment.self) private var env
     @Environment(AchievementStore.self) private var achievements

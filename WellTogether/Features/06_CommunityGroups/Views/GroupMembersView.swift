@@ -17,6 +17,7 @@ import SwiftUI
 // Names come from SocialStore.directory. Members of a private group are hidden from people who have not joined.
 // MVVM: the search filter and the row list are built by GroupMembersViewModel.
 
+/// The screen with the group's members.
 struct GroupMembersView: View {
     let groupID: String
 
@@ -43,6 +44,7 @@ struct GroupMembersView: View {
         .wtBackPill("Group Feed")
     }
 
+    /// The search, the requests and the member list.
     @ViewBuilder
     private func content(_ group: CommunityGroup) -> some View {
         @Bindable var vm = viewModel
@@ -102,6 +104,7 @@ struct GroupMembersView: View {
 
     // MARK: Host tools
 
+    /// People waiting to join. Shown to the host only.
     @ViewBuilder
     private func requests(_ group: CommunityGroup) -> some View {
         let waiting = community.joinRequests(for: group.id).filter { !blocks.isBlocked($0.memberID) }
@@ -148,6 +151,7 @@ struct GroupMembersView: View {
                                           targetID: group.id))
     }
 
+    /// The question shown before a member is removed.
     @ViewBuilder
     private var removeDialog: some View {
         if let row = memberToRemove {
@@ -162,6 +166,7 @@ struct GroupMembersView: View {
         }
     }
 
+    /// One member. Pressing it opens the profile.
     private func memberRow(_ row: GroupMemberRow) -> some View {
         Button {
             if row.isMe {

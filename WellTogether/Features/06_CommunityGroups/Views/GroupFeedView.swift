@@ -26,6 +26,7 @@ import SwiftUI
 // `groupID` is this group). Posts an admin removed (ModerationStore) are hidden. `myPostCount` is kept
 // accurate here and the badge rules are re-checked when it changes ("Community Voice").
 
+/// The screen with the group's posts.
 struct GroupFeedView: View {
     let groupID: String
 
@@ -52,6 +53,7 @@ struct GroupFeedView: View {
         .wtBackPill("Group Details")
     }
 
+    /// Members see the posts. Others see how to join.
     @ViewBuilder
     private func content(_ group: CommunityGroup) -> some View {
         let membership = community.membership(of: group.id)
@@ -119,6 +121,7 @@ struct GroupFeedView: View {
 
     // MARK: Feed
 
+    /// The posts, without removed ones and blocked people.
     @ViewBuilder
     private func feed(_ group: CommunityGroup, membership: GroupMembership) -> some View {
         let posts = community.feed(for: group.id, socialPosts: social.posts)
@@ -169,6 +172,7 @@ struct GroupFeedView: View {
         id == CommunityStore.meID ? profile.profile.displayName : social.name(of: id)
     }
 
+    /// Counts my group posts again, because a badge depends on it.
     private func syncPostCount() {
         let before = community.myPostCount
         community.syncMyPostCount(from: social.posts)

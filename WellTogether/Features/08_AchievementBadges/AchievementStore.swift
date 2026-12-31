@@ -11,6 +11,7 @@ import Observation
 // │ posted.                                                                  │
 // └──────────────────────────────────────────────────────────────────────────┘
 
+/// Remembers which badges are earned, and when.
 @Observable
 final class AchievementStore {
     private(set) var earnedDates: [String: Date]
@@ -23,6 +24,7 @@ final class AchievementStore {
 
     private static let key = "achievements.earned"
 
+    /// Loads the earned badges. Demo mode starts with three.
     init() {
         if let saved = Persistence.load([String: Date].self, key: Self.key) {
             earnedDates = saved
@@ -43,6 +45,7 @@ final class AchievementStore {
 
     // MARK: Reading
 
+    /// The progress of one badge. A badge that was earned once stays earned.
     func status(for badge: BadgeDefinition, inputs: BadgeInputs) -> BadgeStatus {
         let current = inputs[badge.metric]
         let met = current >= badge.target
@@ -61,6 +64,7 @@ final class AchievementStore {
         BadgeCatalog.badge(id: id).map { status(for: $0, inputs: inputs) }
     }
 
+    /// The earned badges, newest first.
     func earned(inputs: BadgeInputs) -> [BadgeStatus] {
         statuses(inputs: inputs)
             .filter { $0.isEarned }

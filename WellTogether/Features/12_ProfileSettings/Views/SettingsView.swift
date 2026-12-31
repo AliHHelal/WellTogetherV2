@@ -6,6 +6,7 @@ import SwiftUI
 // Account preferences in labelled groups. Inline controls keep privacy and notification choices on this screen.
 // Private health logs stay private whatever the visibility setting is.
 
+/// The Settings screen.
 struct SettingsView: View {
     @Environment(SettingsStore.self) private var settingsStore
     @Environment(SessionStore.self) private var session
@@ -27,6 +28,7 @@ struct SettingsView: View {
         .wtBackPill("My Profile")
     }
 
+    /// The units, privacy, notifications and account options.
     @ViewBuilder
     private func content(_ vm: SettingsViewModel) -> some View {
         @Bindable var vm = vm
@@ -92,6 +94,7 @@ struct SettingsView: View {
         }
     }
 
+    /// One switch in a card.
     private func toggleCard(_ title: String, _ subtitle: String, _ isOn: Binding<Bool>) -> some View {
         WTCard(padding: 14) {
             ToggleRow(title: title, subtitle: subtitle, isOn: isOn)

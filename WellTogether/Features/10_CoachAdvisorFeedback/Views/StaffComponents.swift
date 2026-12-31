@@ -4,6 +4,7 @@ import SwiftUI
 // Design: Figma "Fitness Coach Dashboard" and "Advisor Dashboard" · design document pages 62–63.
 // The layout only receives prepared rows — each dashboard builds its rows from ITS OWN permitted data.
 
+/// One member in the staff list.
 struct StaffMemberRow: Identifiable, Hashable {
     let id: String
     let name: String
@@ -12,6 +13,7 @@ struct StaffMemberRow: Identifiable, Hashable {
     var unreadReplies: Int = 0
 }
 
+/// The dashboard that coaches and advisors share.
 struct StaffWorkspace: View {
     let context: StaffContext
     let rows: [StaffMemberRow]
@@ -78,12 +80,14 @@ struct StaffWorkspace: View {
         }
     }
 
+    /// The members whose name matches the search.
     private var filtered: [StaffMemberRow] {
         let q = query.trimmingCharacters(in: .whitespaces).lowercased()
         guard !q.isEmpty else { return rows }
         return rows.filter { $0.name.lowercased().contains(q) }
     }
 
+    /// One member. Pressing it opens the progress screen.
     private func memberRow(_ row: StaffMemberRow) -> some View {
         Button {
             onOpen(row.id)

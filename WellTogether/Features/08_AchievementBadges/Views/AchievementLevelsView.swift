@@ -4,6 +4,7 @@ import SwiftUI
 // OWNER: Hussain Ibrahim
 // Badges give points and points decide the level.
 
+/// The member's level, points and the way to the next level.
 struct LevelCard: View {
     let points: Int
     let action: () -> Void
@@ -39,6 +40,7 @@ struct LevelCard: View {
     }
 }
 
+/// The screen that explains the levels.
 struct AchievementLevelsView: View {
     @Environment(AppEnvironment.self) private var env
     @Environment(AchievementStore.self) private var achievements

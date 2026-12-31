@@ -12,6 +12,7 @@ enum ChallengeRoute: FeatureRoute {
     case leaderboard(challengeID: String)
     case results(challengeID: String)
 
+    /// Opens the right screen for each route.
     @ViewBuilder var destination: some View {
         switch self {
         case .dashboard: ChallengesDashboardView()
@@ -25,6 +26,7 @@ enum ChallengeRoute: FeatureRoute {
         }
     }
 
+    /// Example routes for the developer menu.
     static var samples: [ChallengeRoute] {
         [
             .dashboard,

@@ -6,6 +6,7 @@ import Foundation
 enum TextFilter {
     static let message = "Please remove the offensive language."
 
+    /// True when no word is on the list. Checks the text as written, and again with signs read as letters.
     static func isClean(_ text: String) -> Bool {
         let folded = fold(text)
         let plain = folded.split { !$0.isLetter && $0 != "*" }.map(String.init)
@@ -49,6 +50,7 @@ enum TextFilter {
 
     // MARK: Checking one word
 
+    /// Checks one word, also with repeated letters removed ("shiiit").
     private static func isOffensive(_ word: String) -> Bool {
         if word.contains("*") { return matchesHidden(word) }
         let forms = [word, squeeze(word, longerThan: 2, to: 2), squeeze(word, longerThan: 2, to: 1),

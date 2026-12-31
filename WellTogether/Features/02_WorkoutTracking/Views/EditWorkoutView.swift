@@ -4,6 +4,7 @@ import SwiftUI
 // OWNER: Amjad Hussain
 // Fixes a saved session. Nothing changes until Save.
 
+/// The screen for correcting a saved workout.
 struct EditWorkoutView: View {
     let sessionID: String
 

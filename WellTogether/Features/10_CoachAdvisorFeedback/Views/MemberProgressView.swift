@@ -23,6 +23,7 @@ import SwiftUI
 //     form → Feedback Form.
 //   • Header / Back — Returns to the role dashboard.
 
+/// The screen about one member's progress.
 struct MemberProgressView: View {
     let memberID: String
     let context: StaffContext
@@ -53,12 +54,14 @@ struct MemberProgressView: View {
         .staffOnly(context)
     }
 
+    /// The line under a sent message: subject, time and whether it was read.
     private func sentSubtitle(_ message: FeedbackMessage) -> String {
         let new = feedback.replies(to: message.id).filter { $0.isFromMember && !$0.isRead }.count
         let status = new > 0 ? "New reply" : message.isRead ? "Read" : "Not read yet"
         return "\(message.category) · \(message.date.relativeText) · \(status)"
     }
 
+    /// The numbers the role may see, and the feedback already sent.
     private var content: some View {
         let history = feedback.sent(by: context.role, to: memberID)
 

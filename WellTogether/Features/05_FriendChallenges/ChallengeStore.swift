@@ -24,6 +24,7 @@ enum ChallengeType: String, Codable, CaseIterable, Identifiable, Hashable {
 
     var id: String { rawValue }
 
+    /// The unit shown after the number.
     var unit: String {
         switch self {
         case .steps: return "steps"
@@ -34,6 +35,7 @@ enum ChallengeType: String, Codable, CaseIterable, Identifiable, Hashable {
         }
     }
 
+    /// The icon of each type.
     var symbol: String {
         switch self {
         case .steps: return "figure.walk"
@@ -44,6 +46,7 @@ enum ChallengeType: String, Codable, CaseIterable, Identifiable, Hashable {
         }
     }
 
+    /// The target filled in when this type is chosen.
     var defaultTarget: Double {
         switch self {
         case .steps: return 70_000
@@ -69,6 +72,7 @@ enum ChallengeType: String, Codable, CaseIterable, Identifiable, Hashable {
     var usesWholeNumbers: Bool { self != .distance }
 }
 
+/// Who can find and join the challenge.
 enum ChallengeVisibility: String, Codable, CaseIterable, Identifiable, Hashable {
     case inviteOnly = "Invite only"
     case friendsOnly = "Friends"
@@ -76,6 +80,7 @@ enum ChallengeVisibility: String, Codable, CaseIterable, Identifiable, Hashable 
 
     var id: String { rawValue }
 
+    /// The explanation shown under each choice.
     var explanation: String {
         switch self {
         case .inviteOnly: return "Only the friends you invite can see and join."
@@ -85,6 +90,7 @@ enum ChallengeVisibility: String, Codable, CaseIterable, Identifiable, Hashable 
     }
 }
 
+/// One challenge with its dates, target and everyone's totals.
 struct Challenge: Identifiable, Codable, Hashable {
     enum Status: String, Codable, Hashable { case active, invited, completed }
 
@@ -131,6 +137,7 @@ enum ChallengeChange {
     case progressed(Challenge)
 }
 
+/// Keeps the challenges and does all the calculations for them.
 @Observable
 final class ChallengeStore {
     static let meID = "me"
@@ -148,6 +155,7 @@ final class ChallengeStore {
     private static let key = "challenges.v1"
     private static let joinableKey = "challenges.joinable"
 
+    /// Online the lists start empty and Firestore fills them. Demo mode uses sample challenges.
     init() {
         guard Persistence.usesDemoData else {
             joinable = []
@@ -251,6 +259,7 @@ final class ChallengeStore {
 
     // MARK: Dates
 
+    /// The number of days, with the first and last day included.
     func totalDays(of challenge: Challenge) -> Int {
         let days = Calendar.current.dateComponents([.day], from: challenge.startDate.startOfDay, to: challenge.endDate.startOfDay).day ?? 0
         return max(1, days + 1)
@@ -331,6 +340,7 @@ final class ChallengeStore {
             targetID: challengeID))
     }
 
+    /// Refuses an invitation and removes the challenge from the list.
     func decline(_ challengeID: String) {
         guard let challenge = challenge(id: challengeID), challenge.status == .invited else { return }
         challenges.removeAll { $0.id == challengeID }
@@ -493,6 +503,7 @@ final class ChallengeStore {
         challenge.hostID == Self.meID ? "You" : ChallengeSeed.hostNames[challenge.hostID] ?? "A friend"
     }
 
+    /// Writes a place as 1st, 2nd, 3rd and so on.
     static func ordinal(_ n: Int) -> String {
         let suffix: String
         switch (n % 100, n % 10) {
@@ -505,6 +516,7 @@ final class ChallengeStore {
         return "\(n)\(suffix)"
     }
 
+    /// Saves the challenges on the device.
     private func persist() {
         Persistence.save(challenges, key: Self.key)
         Persistence.save(joinable, key: Self.joinableKey)
@@ -513,6 +525,7 @@ final class ChallengeStore {
 
 // MARK: - Seed data
 
+/// Sample challenges for demo mode.
 enum ChallengeSeed {
     /// Host names for the demo members (the real names come from SocialStore.directory in the views).
     static let hostNames: [String: String] = [
@@ -535,6 +548,7 @@ enum ChallengeSeed {
         ]
     }
 
+    /// The member's own sample challenges.
     static func challenges() -> [Challenge] {
         let now = Date()
         return [

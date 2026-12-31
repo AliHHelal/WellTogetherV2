@@ -6,6 +6,7 @@ import Observation
 // │ OWNER: Amjad Hussain (Feature 4).                                       │
 // └─────────────────────────────────────────────────────────────────────────┘
 
+/// The meals of the day.
 enum MealCategory: String, Codable, CaseIterable, Identifiable, Hashable {
     case breakfast = "Breakfast"
     case lunch = "Lunch"
@@ -15,6 +16,7 @@ enum MealCategory: String, Codable, CaseIterable, Identifiable, Hashable {
     var id: String { rawValue }
 }
 
+/// Whether a portion is counted in servings or in grams.
 enum PortionUnit: String, Codable, CaseIterable, Identifiable, Hashable {
     case grams = "g"
     case serving = "serving"
@@ -22,6 +24,7 @@ enum PortionUnit: String, Codable, CaseIterable, Identifiable, Hashable {
     var id: String { rawValue }
 }
 
+/// One food with the values of a single serving.
 struct Food: Identifiable, Codable, Hashable {
     let id: String
     let name: String
@@ -35,6 +38,7 @@ struct Food: Identifiable, Codable, Hashable {
     static let onlinePrefix = "fdc-"
 }
 
+/// One food the member ate.
 struct NutritionEntry: Identifiable, Codable, Hashable {
     var id: String = UUID().uuidString
     var foodID: String
@@ -44,6 +48,7 @@ struct NutritionEntry: Identifiable, Codable, Hashable {
     var date: Date
 }
 
+/// Calories, protein, carbs and fat added together.
 struct MacroTotals: Hashable {
     var calories: Double = 0
     var protein: Double = 0
@@ -51,6 +56,7 @@ struct MacroTotals: Hashable {
     var fat: Double = 0
 }
 
+/// The member's daily targets.
 struct NutritionTargets: Codable, Hashable {
     var calories: Double = 2000
     var protein: Double = 120
@@ -64,6 +70,7 @@ struct NutritionTargets: Codable, Hashable {
     }
 }
 
+/// Keeps the diary, the member's foods and the daily targets.
 @Observable
 final class NutritionStore {
     private static let storageKey = "nutrition.entries"
@@ -72,6 +79,7 @@ final class NutritionStore {
     private static let customFoodsKey = "nutrition.customFoods"
     private static let savedFoodsKey = "nutrition.savedFoods"
 
+    /// Foods the member made, deleted, or used from the online list.
     struct CustomFoods: Codable {
         var foods: [Food] = []
         /// Deleted foods stay here so old diary entries keep their name and totals.
@@ -80,6 +88,7 @@ final class NutritionStore {
         var online: [Food]? = nil
     }
 
+    /// The targets, and who set them.
     struct SavedTargets: Codable, Equatable {
         var targets: NutritionTargets
         var setBy: PlanSource
@@ -97,6 +106,7 @@ final class NutritionStore {
     /// Who set the targets. nil = the app's defaults, never changed.
     private(set) var targetsSetBy: PlanSource?
 
+    /// Loads the saved diary. Demo mode starts with sample meals.
     init() {
         let saved: [NutritionEntry] = Persistence.load([NutritionEntry].self, key: Self.storageKey) ?? []
         entries = saved.isEmpty && Persistence.usesDemoData ? NutritionSeed.entries(foods: NutritionSeed.foods) : saved
@@ -118,11 +128,13 @@ final class NutritionStore {
         for food in results { found[food.id] = food }
     }
 
+    /// Keeps a copy of an online food once it is used, so the diary still works without internet.
     private func keepIfOnline(_ foodID: String) {
         guard let food = found[foodID], !foods.contains(where: { $0.id == foodID }) else { return }
         customFoods.online = (customFoods.online ?? []) + [food]
     }
 
+    /// Saves everything on the device, then tells the cloud sync.
     private func persist() {
         Persistence.save(entries, key: Self.storageKey)
         Persistence.save(customFoods, key: Self.customFoodsKey)
@@ -137,6 +149,7 @@ final class NutritionStore {
     func apply(entries remote: [NutritionEntry]) { entries = remote }
     func apply(customFoods remote: CustomFoods) { customFoods = remote }
     func apply(savedFoodIDs remote: Set<String>) { savedFoodIDs = remote }
+    /// Takes the targets from the cloud, also when an advisor changed them.
     func apply(targets remote: SavedTargets?) {
         targets = remote?.targets ?? NutritionTargets()
         targetsSetBy = remote?.setBy
@@ -150,6 +163,7 @@ final class NutritionStore {
     func isCustom(_ foodID: String) -> Bool { customFoods.foods.contains { $0.id == foodID } }
     func isSaved(_ foodID: String) -> Bool { savedFoodIDs.contains(foodID) }
 
+    /// Adds a food the member made.
     func addCustomFood(_ food: Food) {
         customFoods.foods.insert(food, at: 0)
         persist()
@@ -163,6 +177,7 @@ final class NutritionStore {
         persist()
     }
 
+    /// Adds the food to the saved list, or removes it.
     func toggleSaved(_ foodID: String) {
         keepIfOnline(foodID)
         if savedFoodIDs.contains(foodID) { savedFoodIDs.remove(foodID) } else { savedFoodIDs.insert(foodID) }
@@ -171,6 +186,7 @@ final class NutritionStore {
 
     func entry(id: String) -> NutritionEntry? { entries.first { $0.id == id } }
 
+    /// The last foods eaten, each one only once.
     func recentFoods(limit: Int = 5) -> [Food] {
         var seen = Set<String>()
         var result: [Food] = []
@@ -184,6 +200,7 @@ final class NutritionStore {
         return result
     }
 
+    /// The values of one portion: the food's values multiplied by the amount.
     func totals(for entry: NutritionEntry) -> MacroTotals {
         guard let f = food(id: entry.foodID) else { return MacroTotals() }
         let factor = entry.unit == .serving ? entry.quantity : (entry.quantity / max(f.servingGrams, 1))
@@ -199,6 +216,7 @@ final class NutritionStore {
         entries.filter { $0.date.isSameDay(as: date) }
     }
 
+    /// The total of a whole day.
     func totals(on date: Date) -> MacroTotals {
         entries(on: date).reduce(into: MacroTotals()) { acc, entry in
             let t = totals(for: entry)
@@ -225,12 +243,14 @@ final class NutritionStore {
         return true
     }
 
+    /// Adds a food to the diary.
     func add(_ entry: NutritionEntry) {
         keepIfOnline(entry.foodID)
         entries.append(entry)
         persist()
     }
 
+    /// Replaces a diary entry with its edited version.
     func update(_ entry: NutritionEntry) {
         if let index = entries.firstIndex(where: { $0.id == entry.id }) {
             entries[index] = entry
@@ -238,6 +258,7 @@ final class NutritionStore {
         }
     }
 
+    /// Deletes a diary entry.
     func remove(id: String) {
         entries.removeAll { $0.id == id }
         persist()
@@ -246,6 +267,7 @@ final class NutritionStore {
 
 // MARK: - Seed data
 
+/// Built-in foods and sample meals.
 enum NutritionSeed {
     static let foods: [Food] = [
         Food(id: "food-oats", name: "Oats with milk", servingDescription: "1 bowl", servingGrams: 250, calories: 320, protein: 12, carbs: 48, fat: 8),

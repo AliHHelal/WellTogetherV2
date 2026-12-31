@@ -21,6 +21,7 @@ import SwiftUI
 //   • Back to Feedback Inbox — Returns to messages → Member Feedback Inbox.
 //   • Feature: Admin Moderation —
 
+/// The screen where a member reads one message.
 struct FeedbackDetailsView: View {
     let feedbackID: String
 
@@ -52,6 +53,7 @@ struct FeedbackDetailsView: View {
         .onAppear(perform: markRead)
     }
 
+    /// The message, the member's progress and the replies.
     private func content(_ message: FeedbackMessage) -> some View {
         WTScreen(title: "Feedback") {
             VStack(alignment: .leading, spacing: WTSpace.m) {
@@ -104,6 +106,7 @@ struct FeedbackDetailsView: View {
 
     // MARK: Related progress (the member's OWN data)
 
+    /// The member's own numbers that fit the subject of the message.
     @ViewBuilder
     private func relatedProgress(_ message: FeedbackMessage) -> some View {
         WTCard {
@@ -132,6 +135,7 @@ struct FeedbackDetailsView: View {
         }
     }
 
+    /// Opens the part of the app that the message is about.
     @ViewBuilder
     private func nextStepButton(_ message: FeedbackMessage) -> some View {
         switch FeedbackCategory(rawValue: message.category) {

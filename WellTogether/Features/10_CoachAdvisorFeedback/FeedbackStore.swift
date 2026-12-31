@@ -28,6 +28,7 @@ enum FeedbackCategory: String, CaseIterable, Identifiable, Hashable {
 
     var id: String { rawValue }
 
+    /// A coach writes about training and an advisor about nutrition and wellness.
     static func allowed(for context: StaffContext) -> [FeedbackCategory] {
         switch context {
         case .coach: return [.form, .progress, .plan]
@@ -36,10 +37,12 @@ enum FeedbackCategory: String, CaseIterable, Identifiable, Hashable {
     }
 }
 
+/// Changes between the work area and the user's role.
 extension StaffContext {
     /// The staff role that owns this context.
     var role: UserRole { self == .coach ? .fitnessCoach : .advisor }
 
+    /// nil for a role that has no work area.
     init?(role: UserRole) {
         switch role {
         case .fitnessCoach: self = .coach
@@ -49,6 +52,7 @@ extension StaffContext {
     }
 }
 
+/// One feedback message to a member.
 struct FeedbackMessage: Identifiable, Codable, Hashable {
     var id: String
     var senderName: String
@@ -78,6 +82,7 @@ struct FeedbackReply: Identifiable, Codable, Hashable {
     var isRead: Bool = false
 }
 
+/// Every way sending feedback can fail.
 enum FeedbackError: Error, Equatable, LocalizedError {
     case subjectTooShort
     case subjectTooLong
@@ -90,6 +95,7 @@ enum FeedbackError: Error, Equatable, LocalizedError {
     case replyTooLong
     case notYourThread
 
+    /// The message shown to the user for each case.
     var errorDescription: String? {
         switch self {
         case .subjectTooShort: return "Subject needs at least \(FeedbackStore.minSubject) characters."
@@ -122,6 +128,7 @@ enum FeedbackChange {
     case setTargets(NutritionTargets, memberID: String)
 }
 
+/// Keeps the feedback messages and their replies.
 @Observable
 final class FeedbackStore {
     static let minSubject = 3
@@ -143,6 +150,7 @@ final class FeedbackStore {
     private static let key = "feedback.v1"
     private static let repliesKey = "feedback.replies"
 
+    /// Online the lists start empty and Firestore fills them. Demo mode uses sample messages.
     init() {
         supportTeam = Persistence.usesDemoData
             ? [UserRole.fitnessCoach, .advisor].compactMap { role in
@@ -190,6 +198,7 @@ final class FeedbackStore {
         return now.timeIntervalSince(last) > Double(Self.reviewIntervalDays) * 24 * 3600
     }
 
+    /// Marks the message as read and lets the sender know.
     func markRead(_ id: String) {
         guard let index = messages.firstIndex(where: { $0.id == id }), !messages[index].isRead else { return }
         messages[index].isRead = true
@@ -230,6 +239,7 @@ final class FeedbackStore {
         }
     }
 
+    /// Checks a reply and adds it to the conversation.
     private func append(_ text: String, to message: FeedbackMessage, isFromMember: Bool, senderName: String) throws {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { throw FeedbackError.emptyReply }
@@ -255,6 +265,7 @@ final class FeedbackStore {
 
     // MARK: Sending (Feature 10)
 
+    /// Checks the length of the subject and the text.
     static func validate(subject: String, body: String) -> FeedbackError? {
         let s = subject.trimmingCharacters(in: .whitespacesAndNewlines)
         let b = body.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -305,7 +316,9 @@ final class FeedbackStore {
 
 // MARK: - Seed data
 
+/// Sample feedback for demo mode.
 enum FeedbackSeed {
+    /// The sample messages.
     static func messages() -> [FeedbackMessage] {
         [
             FeedbackMessage(id: "fb-1", senderName: "Coach Rana", senderRole: .fitnessCoach, category: "Form",

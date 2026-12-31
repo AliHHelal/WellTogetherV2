@@ -15,6 +15,7 @@ struct WeeklyLogSummary: Equatable {
     var averageSteps: Double?
     var activeMinutes = 0
 
+    /// True when nothing was logged in the week.
     var isEmpty: Bool {
         workouts == 0 && averageCalories == nil && averageWaterML == nil
             && averageSleepHours == nil && averageSteps == nil && activeMinutes == 0
@@ -31,6 +32,7 @@ struct WeeklyLogSummary: Equatable {
         return "Last 7 days: " + parts.joined(separator: ", ") + "."
     }
 
+    /// The average of the days that have a value. Empty days are not counted as zero.
     static func average(_ values: [Double]) -> Double? {
         let logged = values.filter { $0 > 0 }
         return logged.isEmpty ? nil : logged.reduce(0, +) / Double(logged.count)

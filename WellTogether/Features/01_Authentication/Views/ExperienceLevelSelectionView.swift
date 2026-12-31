@@ -23,6 +23,7 @@ import SwiftUI
 //     Fitness Goal Onboarding.
 //   • Feature: Workout Tracking —
 
+/// The second onboarding screen.
 struct ExperienceLevelSelectionView: View {
     @Environment(SessionStore.self) private var session
     @Environment(ProfileStore.self) private var profile

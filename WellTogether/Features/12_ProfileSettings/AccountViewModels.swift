@@ -5,6 +5,7 @@ import Observation
 // OWNER: Ali Hussain
 // SessionStore checks the current password and applies the rules again.
 
+/// The form for a new email.
 @MainActor
 @Observable
 final class ChangeEmailViewModel {
@@ -17,6 +18,7 @@ final class ChangeEmailViewModel {
 
     var isDone: Bool { doneMessage != nil }
 
+    /// Changes the email and shows the result.
     func save(session: SessionStore, profile: ProfileStore) async {
         guard !isSaving else { return }
         isSaving = true
@@ -40,6 +42,7 @@ final class ChangeEmailViewModel {
     }
 }
 
+/// The form for a new password.
 @MainActor
 @Observable
 final class ChangePasswordViewModel {
@@ -50,6 +53,7 @@ final class ChangePasswordViewModel {
     private(set) var isSaving = false
     private(set) var isDone = false
 
+    /// Checks that both new passwords match, then changes it.
     func save(session: SessionStore) async {
         guard !isSaving else { return }
         guard new == confirm else {
@@ -75,6 +79,7 @@ final class ChangePasswordViewModel {
     }
 }
 
+/// The form for deleting the account.
 @MainActor
 @Observable
 final class DeleteAccountViewModel {
@@ -97,6 +102,7 @@ final class DeleteAccountViewModel {
 
     func cancel() { isConfirming = false }
 
+    /// Deletes the account and its data after the member confirms.
     func delete(session: SessionStore) async {
         isConfirming = false
         await run {
@@ -108,6 +114,7 @@ final class DeleteAccountViewModel {
         }
     }
 
+    /// Runs one task at a time and shows its error.
     private func run(_ work: () async throws -> Void) async {
         guard !isWorking else { return }
         isWorking = true

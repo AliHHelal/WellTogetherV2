@@ -3,6 +3,7 @@ import SwiftUI
 // Create My Own Food — Nutrition & Wellness Goals (Sprint 4)
 // OWNER: Amjad Hussain
 
+/// The screen for the member's own food.
 struct CustomFoodView: View {
     @Environment(NutritionStore.self) private var nutrition
     @Environment(Router.self) private var router

@@ -1,6 +1,7 @@
 import Foundation
 import Observation
 
+/// The exercise library: search, filters and chosen exercises.
 @Observable
 @MainActor
 final class ExerciseLibraryViewModel {
@@ -17,6 +18,7 @@ final class ExerciseLibraryViewModel {
         self.library = library
     }
 
+    /// Marks the exercises that another screen already chose.
     func loadPreselectionIfNeeded(from store: WorkoutStore) {
         guard !loadedPreselection else { return }
         loadedPreselection = true
@@ -26,6 +28,7 @@ final class ExerciseLibraryViewModel {
         }
     }
 
+    /// The built-in exercises that match the search and both filters.
     func filteredExercises(from store: WorkoutStore) -> [Exercise] {
         store.allExercises.filter { ex in
             let matchesSearch = trimmedSearch.isEmpty || ex.name.localizedCaseInsensitiveContains(trimmedSearch)
@@ -45,6 +48,7 @@ final class ExerciseLibraryViewModel {
     /// Changes whenever the online search must run again.
     var onlineKey: String { "\(trimmedSearch.lowercased())|\(selectedMuscleGroup?.rawValue ?? "")|\(online.attempt)" }
 
+    /// Searches online and lets the store know the results.
     func searchOnline(store: WorkoutStore) async {
         await online.run(isWanted: searchesOnline) { [library, trimmedSearch, selectedMuscleGroup] in
             try await library.search(trimmedSearch, muscleGroup: selectedMuscleGroup)
@@ -58,6 +62,7 @@ final class ExerciseLibraryViewModel {
         return exercises.filter { !known.contains($0.id) && (selectedEquipment == nil || $0.equipment == selectedEquipment) }
     }
 
+    /// Chooses an exercise, or removes it if it was already chosen.
     func toggle(_ id: String) {
         if selectedIDs.contains(id) {
             selectedIDs.remove(id)
@@ -72,6 +77,7 @@ final class ExerciseLibraryViewModel {
         return (listed + selectedIDs.subtracting(listed).sorted()).compactMap(store.exercise(id:))
     }
 
+    /// Starts a workout with the chosen exercises.
     func startWorkout(into store: WorkoutStore, router: Router) {
         let selected = selectedExercises(from: store)
         guard !selected.isEmpty else { return }
@@ -79,18 +85,21 @@ final class ExerciseLibraryViewModel {
         router.push(.workout(.activeWorkout))
     }
 
+    /// Forgets the choice and goes back.
     func cancelAndBack(store: WorkoutStore, router: Router) {
         store.clearPreselection()
         router.pop()
     }
 }
 
+/// The planned sets on the exercise screen.
 @Observable
 @MainActor
 final class ExerciseDetailsViewModel {
     var plannedSets: [WorkoutSet] = []
     private var loaded = false
 
+    /// Begins with three sets of 10 repetitions.
     func loadIfNeeded(exercise: Exercise?) {
         guard !loaded, let exercise else { return }
         loaded = true
@@ -102,6 +111,7 @@ final class ExerciseDetailsViewModel {
         plannedSets.append(WorkoutSet(loadKg: defaultLoad, reps: 10, completed: false))
     }
 
+    /// Removes the last set. One set always stays.
     func removeLastSet() {
         if plannedSets.count > 1 {
             plannedSets.removeLast()
@@ -119,6 +129,7 @@ final class ExerciseDetailsViewModel {
         }
     }
 
+    /// Adds the exercise with its sets to the workout.
     func addToWorkout(exerciseID: String, into store: WorkoutStore, router: Router) {
         store.addExerciseToDraft(exerciseID, sets: plannedSets)
         store.clearPreselection()
@@ -126,6 +137,7 @@ final class ExerciseDetailsViewModel {
     }
 }
 
+/// The workout in progress: sets, clock and rest timer.
 @Observable
 @MainActor
 final class ActiveWorkoutViewModel {
@@ -138,6 +150,7 @@ final class ActiveWorkoutViewModel {
     var showDiscardConfirm: Bool = false
     private var loadedDraftID: String? = nil
 
+    /// Loads the workout from the store, unless it is already open.
     func load(from store: WorkoutStore) {
         if let draft = store.draftSession {
             if loadedDraftID != draft.id {
@@ -156,12 +169,14 @@ final class ActiveWorkoutViewModel {
         }
     }
 
+    /// The workout time as minutes and seconds.
     var elapsedText: String {
         let mins = elapsedSeconds / 60
         let secs = elapsedSeconds % 60
         return String(format: "%02d:%02d", mins, secs)
     }
 
+    /// The rest time left as minutes and seconds.
     var restText: String {
         let mins = restSecondsRemaining / 60
         let secs = restSecondsRemaining % 60
@@ -176,6 +191,7 @@ final class ActiveWorkoutViewModel {
         exercises.flatMap(\.sets).filter(\.completed).reduce(0) { $0 + Double($1.reps) * $1.loadKg }
     }
 
+    /// Runs every second and moves both clocks.
     func tick() {
         elapsedSeconds += 1
         if restTimerActive && restSecondsRemaining > 0 {
@@ -186,16 +202,19 @@ final class ActiveWorkoutViewModel {
         }
     }
 
+    /// Starts the rest timer.
     func startRest(seconds: Int = 60) {
         restSecondsRemaining = seconds
         restTimerActive = true
     }
 
+    /// Stops the rest timer.
     func stopRest() {
         restTimerActive = false
         restSecondsRemaining = 0
     }
 
+    /// Adds a set with the same numbers as the last one.
     func addSet(for exerciseID: String, defaultLoad: Double) {
         guard let idx = exercises.firstIndex(where: { $0.exerciseID == exerciseID }) else { return }
         let lastSet = exercises[idx].sets.last
@@ -207,6 +226,7 @@ final class ActiveWorkoutViewModel {
         exercises[idx].sets.append(newSet)
     }
 
+    /// Marks a set as done, or not done.
     func toggleCompleted(exerciseID: String, setID: String) {
         guard let eIdx = exercises.firstIndex(where: { $0.exerciseID == exerciseID }),
               let sIdx = exercises[eIdx].sets.firstIndex(where: { $0.id == setID }) else { return }
@@ -223,6 +243,7 @@ final class ActiveWorkoutViewModel {
         }
     }
 
+    /// Saves the typed repetitions when they are a number above 0.
     func updateReps(exerciseID: String, setID: String, text: String) {
         guard let eIdx = exercises.firstIndex(where: { $0.exerciseID == exerciseID }),
               let sIdx = exercises[eIdx].sets.firstIndex(where: { $0.id == setID }) else { return }
@@ -231,6 +252,7 @@ final class ActiveWorkoutViewModel {
         }
     }
 
+    /// Needs at least one finished set, then opens the summary.
     func finishWorkout(into store: WorkoutStore, router: Router) {
         guard completedSetsCount > 0 else {
             validationError = "Complete at least one set before finishing your workout."
@@ -257,12 +279,14 @@ final class ActiveWorkoutViewModel {
         store.updateDraft(draft)
     }
 
+    /// Deletes the workout in progress and returns to the first screen.
     func discardAndExit(store: WorkoutStore, router: Router) {
         store.clearDraft()
         router.popToRoot()
     }
 }
 
+/// The summary after a workout: the note and the save button.
 @Observable
 @MainActor
 final class WorkoutSummaryViewModel {
@@ -273,6 +297,7 @@ final class WorkoutSummaryViewModel {
 
     var isSaved: Bool { savedSessionID != nil }
 
+    /// Saves the workout, completes its planned day and checks the badges.
     func save(session: WorkoutSession, into store: WorkoutStore, env: AppEnvironment) {
         guard savedSessionID == nil else { return }
         var updated = session
@@ -285,9 +310,11 @@ final class WorkoutSummaryViewModel {
     }
 }
 
+/// The time filter of the workout history.
 @Observable
 @MainActor
 final class WorkoutHistoryViewModel {
+    /// The periods the member can choose.
     enum Period: String, CaseIterable, Identifiable, Hashable {
         case week = "7 Days"
         case month = "30 Days"
@@ -300,6 +327,7 @@ final class WorkoutHistoryViewModel {
     var customStart: Date = Date().daysAgo(14)
     var customEnd: Date = Date()
 
+    /// The workouts inside the chosen period.
     func filteredSessions(from store: WorkoutStore) -> [WorkoutSession] {
         let all = store.sortedSessions
         switch selectedPeriod {

@@ -10,6 +10,7 @@ import Observation
 // │ Starts empty on purpose: no made-up steps.                               │
 // └──────────────────────────────────────────────────────────────────────────┘
 
+/// Keeps the steps and active minutes of each day.
 @Observable
 final class ActivityStore {
     static let maxSteps = 100_000
@@ -61,11 +62,13 @@ final class ActivityStore {
         return true
     }
 
+    /// Deletes the entry of one day.
     func remove(on date: Date) {
         days[date.dayKey] = nil
         persist()
     }
 
+    /// Saves on the device, then tells the cloud sync.
     private func persist() {
         Persistence.save(days, key: Self.key)
         onChange?()

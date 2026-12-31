@@ -24,6 +24,7 @@ import SwiftUI
 //   • Report User button — Opens a reason dialog in place; Submit → report-
 //     sent state, Cancel → profile.
 
+/// The screen about another member.
 struct PublicProfileView: View {
     let userID: String
 
@@ -56,6 +57,7 @@ struct PublicProfileView: View {
         .wtBackPill("Back")
     }
 
+    /// Shown when I blocked this person.
     private var blockedState: some View {
         WTScreen(title: "Profile") {
             EmptyStateView(systemImage: "hand.raised.fill", title: "You blocked \(social.name(of: userID))",
@@ -66,6 +68,7 @@ struct PublicProfileView: View {
 
     // MARK: Content
 
+    /// The profile, the badges and the public posts.
     private var content: some View {
         let names = SocialNames(social: social, profile: profile)
         let member = names.member(userID)

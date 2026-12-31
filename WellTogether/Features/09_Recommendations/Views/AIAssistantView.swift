@@ -7,6 +7,7 @@ import SwiftUI
 // (RecommendationModels.swift); the prototype uses `MockAssistantService`, so NO live AI
 // service, key or cost is involved. Any real implementation later must stay free.
 
+/// The chat with the AI assistant.
 struct AIAssistantView: View {
     let contextID: String?
 
@@ -137,6 +138,7 @@ struct AIAssistantView: View {
         .task { recommendations.beginConversation(context: context) }
     }
 
+    /// Sends the typed question.
     private func send() {
         let current = context
         Task { await composer.send(using: recommendations, context: current) }
@@ -145,6 +147,7 @@ struct AIAssistantView: View {
 
 // MARK: - Bubble
 
+/// One message in the chat.
 private struct ChatBubble: View {
     let message: ChatMessage
 

@@ -12,6 +12,7 @@ enum NutritionRoute: FeatureRoute {
     case targets
     case customFood
 
+    /// Opens the right screen for each route.
     @ViewBuilder var destination: some View {
         switch self {
         case .dashboard: NutritionDashboardView()
@@ -25,6 +26,7 @@ enum NutritionRoute: FeatureRoute {
         }
     }
 
+    /// Example routes for the developer menu.
     static var samples: [NutritionRoute] {
         [
             .dashboard,

@@ -21,6 +21,7 @@ import SwiftUI
 //     before sending invites → Challenges Dashboard.
 //   • Feature: Achievement Badges —
 
+/// The screen with my friends.
 struct FriendsListView: View {
     @Environment(SocialStore.self) private var social
     @Environment(ChallengeStore.self) private var challenges
@@ -116,6 +117,7 @@ struct FriendsListView: View {
 
     // MARK: Rows
 
+    /// One friend. Pressing it opens the profile.
     private func friendRow(_ friend: Member) -> some View {
         WTCard(padding: 12) {
             HStack(spacing: 10) {

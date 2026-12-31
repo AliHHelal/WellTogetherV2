@@ -13,6 +13,7 @@ import Observation
 // │   and loads come from the app, never from the AI.                        │
 // └──────────────────────────────────────────────────────────────────────────┘
 
+/// Makes the weekly summary and the workout plan.
 @MainActor
 @Observable
 final class WeeklyReviewViewModel {
@@ -28,6 +29,7 @@ final class WeeklyReviewViewModel {
 
     // MARK: Summary
 
+    /// Asks the AI for a summary. Without an answer, the device writes one.
     func makeSummary(_ totals: WeeklyLogSummary, store: RecommendationStore) async {
         guard !isSummarising, !totals.isEmpty else { return }
         isSummarising = true
@@ -72,6 +74,7 @@ final class WeeklyReviewViewModel {
 
     // MARK: Plan
 
+    /// Asks the AI for a plan and uses only exercises the app knows. Otherwise the device makes the plan.
     func makePlan(_ totals: WeeklyLogSummary, store: RecommendationStore, workouts: WorkoutStore) async {
         guard !isPlanning else { return }
         isPlanning = true

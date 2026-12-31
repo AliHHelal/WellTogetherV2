@@ -7,6 +7,7 @@ enum AppTab: String, CaseIterable, Identifiable, Hashable {
 
     var id: String { rawValue }
 
+    /// The name under the tab icon.
     var title: String {
         switch self {
         case .home: return "Home"
@@ -17,6 +18,7 @@ enum AppTab: String, CaseIterable, Identifiable, Hashable {
         }
     }
 
+    /// The icon of the tab.
     var symbol: String {
         switch self {
         case .home: return "house.fill"
@@ -73,6 +75,7 @@ final class Router {
         mutate { $0.append(route) }
     }
 
+    /// Goes back one screen.
     func pop() {
         mutate { path in
             if !path.isEmpty { path.removeLast() }
@@ -100,6 +103,7 @@ final class Router {
         selectedTab = tab
     }
 
+    /// Connects a tab's NavigationStack with the router's list of open screens.
     func binding(for tab: AppTab) -> Binding<[Route]> {
         Binding(
             get: { self.tabPaths[tab] ?? [] },
@@ -124,6 +128,7 @@ final class Router {
         return nil
     }
 
+    /// How many screens are open in the part of the app now showing.
     private var depth: Int {
         switch session.phase {
         case .signedOut: return authPath.count
@@ -144,6 +149,7 @@ final class Router {
 
     // MARK: Private
 
+    /// Changes the right list of screens: login, the selected member tab, or the staff area.
     private func mutate(_ change: (inout [Route]) -> Void) {
         switch session.phase {
         case .signedOut:

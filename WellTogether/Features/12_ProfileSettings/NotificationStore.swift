@@ -12,6 +12,7 @@ import Observation
 // │ Settings. Tapping it routes to the right screen (see Notifications view).│
 // └──────────────────────────────────────────────────────────────────────────┘
 
+/// Keeps the notifications inside the app.
 @Observable
 final class NotificationStore {
     private(set) var items: [AppNotification]
@@ -24,6 +25,7 @@ final class NotificationStore {
 
     private static let key = "notifications"
 
+    /// Loads the saved notifications. Demo mode starts with sample ones.
     init() {
         if let saved = Persistence.load([AppNotification].self, key: Self.key) {
             items = saved
@@ -37,6 +39,7 @@ final class NotificationStore {
 
     var sorted: [AppNotification] { items.sorted { $0.date > $1.date } }
 
+    /// Adds a notification, unless its kind is switched off or it is already there.
     func add(_ notification: AppNotification) {
         if let settings, !settings.isEnabled(notification.kind) { return }
         // Don't add the same badge / target twice.
@@ -47,6 +50,7 @@ final class NotificationStore {
         persist()
     }
 
+    /// Marks one notification as read.
     func markRead(_ id: String) {
         guard let index = items.firstIndex(where: { $0.id == id }) else { return }
         items[index].isRead = true
@@ -59,6 +63,7 @@ final class NotificationStore {
         persist()
     }
 
+    /// Saves on the device, then tells the cloud sync.
     private func persist() {
         Persistence.save(items, key: Self.key)
         onChange?()
@@ -69,6 +74,7 @@ final class NotificationStore {
 
     // MARK: Seed (matches the design doc: training feedback, friend request, challenge update)
 
+    /// Sample notifications for demo mode.
     private static func seed() -> [AppNotification] {
         let now = Date()
         return [

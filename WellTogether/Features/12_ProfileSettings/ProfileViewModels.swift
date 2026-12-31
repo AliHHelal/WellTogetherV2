@@ -16,6 +16,7 @@ final class EditProfileViewModel {
     private var original: UserProfile
     private(set) var showErrors = false
 
+    /// Keeps a copy of the profile, to see if something changed.
     init(profile: UserProfile) {
         self.draft = profile
         self.original = profile
@@ -23,11 +24,13 @@ final class EditProfileViewModel {
 
     var hasChanges: Bool { draft != original }
 
+    /// The message under the name field.
     var nameError: String? {
         guard showErrors else { return nil }
         return draft.displayName.trimmingCharacters(in: .whitespaces).isEmpty ? "Display name is required." : nil
     }
 
+    /// The message under the username field.
     var usernameError: String? {
         guard showErrors else { return nil }
         let name = draft.username.replacingOccurrences(of: "@", with: "")
@@ -36,6 +39,7 @@ final class EditProfileViewModel {
         return allowed ? nil : "Use 3–20 letters, numbers, dots or underscores."
     }
 
+    /// True when the profile can be saved.
     var isValid: Bool {
         let nameOK = !draft.displayName.trimmingCharacters(in: .whitespaces).isEmpty
         let name = draft.username.replacingOccurrences(of: "@", with: "")
@@ -52,6 +56,7 @@ final class EditProfileViewModel {
         original.avatarSymbol = nil
     }
 
+    /// Chooses a symbol. It replaces the photo.
     func chooseSymbol(_ symbol: String?) {
         draft.avatarSymbol = symbol
         draft.avatarURL = nil
@@ -74,12 +79,14 @@ final class EditProfileViewModel {
 
 // MARK: - Settings
 
+/// The Settings form.
 @MainActor
 @Observable
 final class SettingsViewModel {
     var draft: AppSettings
     private let original: AppSettings
 
+    /// Keeps a copy of the settings, to see if something changed.
     init(settings: AppSettings) {
         self.draft = settings
         self.original = settings
@@ -96,6 +103,7 @@ final class SettingsViewModel {
         }
     }
 
+    /// Saves the settings and updates the workout reminder.
     func save(into store: SettingsStore) {
         store.save(draft)
         ReminderScheduler.syncWorkoutReminder(enabled: draft.notifyWorkoutReminders)
@@ -104,9 +112,11 @@ final class SettingsViewModel {
 
 // MARK: - Progress Analytics
 
+/// The periods on the analytics screen.
 enum AnalyticsPeriod: Hashable, CaseIterable {
     case week, month, year
 
+    /// The text on the filter.
     var label: String {
         switch self {
         case .week: return "Week"
@@ -115,6 +125,7 @@ enum AnalyticsPeriod: Hashable, CaseIterable {
         }
     }
 
+    /// The length of the period.
     var days: Int {
         switch self {
         case .week: return 7
@@ -123,6 +134,7 @@ enum AnalyticsPeriod: Hashable, CaseIterable {
         }
     }
 
+    /// The period inside a sentence.
     var phrase: String {
         switch self {
         case .week: return "this week"
@@ -172,6 +184,7 @@ struct AnalyticsSnapshot {
         sleepTargetHours = wellness.sleepGoal?.dailyTarget ?? 8
     }
 
+    /// How much of the target is done, from 0 to 1.
     private func fraction(_ value: Double?, _ target: Double) -> Double {
         guard let value, target > 0 else { return 0 }
         return min(1, value / target)
@@ -209,7 +222,9 @@ extension AppNotification {
     }
 }
 
+/// The look of each kind of notification.
 extension NotificationKind {
+    /// The colour of each kind.
     var tint: Color {
         switch self {
         case .trainingFeedback: return WTColor.violet
@@ -226,7 +241,9 @@ extension NotificationKind {
 
 // MARK: - Initial colours for people avatars (same person → same colour)
 
+/// Gives a person without a photo a colour.
 enum PersonTint {
+    /// The same person always gets the same colour.
     static func color(for id: String) -> Color {
         let palette = [WTColor.blue, WTColor.lime, WTColor.orange, WTColor.violet]
         let sum = id.unicodeScalars.reduce(0) { $0 + Int($1.value) }

@@ -23,6 +23,7 @@ import SwiftUI
 //   • Forgot Password? link — Starts the password reset → Forgot Password.
 //   • New here? Sign Up link — Opens new-member registration → Sign Up.
 
+/// The login screen.
 struct LoginView: View {
     @Environment(SessionStore.self) private var session
     @Environment(ProfileStore.self) private var profile
@@ -68,6 +69,7 @@ struct LoginView: View {
 
     // MARK: Submit
 
+    /// Tries to sign in. A new member continues to the onboarding.
     private func submit() {
         guard !vm.isSubmitting else { return }
         Task {

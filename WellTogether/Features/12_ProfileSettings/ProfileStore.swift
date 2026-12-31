@@ -8,6 +8,7 @@ import Observation
 // │ via `applyOnboarding(...)`.                                              │
 // └──────────────────────────────────────────────────────────────────────────┘
 
+/// Keeps the member's profile.
 @Observable
 final class ProfileStore {
     private(set) var profile: UserProfile
@@ -20,6 +21,7 @@ final class ProfileStore {
 
     private static let key = "profile"
 
+    /// Loads the saved profile. Demo mode starts with a sample one.
     init() {
         if let saved = Persistence.load(UserProfile.self, key: Self.key) {
             profile = saved

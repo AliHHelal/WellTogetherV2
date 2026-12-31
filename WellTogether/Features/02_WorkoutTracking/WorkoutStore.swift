@@ -6,6 +6,7 @@ import Observation
 // │ OWNER: Amjad Hussain (Feature 2).                                       │
 // └─────────────────────────────────────────────────────────────────────────┘
 
+/// The part of the body an exercise trains.
 enum MuscleGroup: String, Codable, CaseIterable, Identifiable, Hashable {
     case chest = "Chest"
     case back = "Back"
@@ -30,6 +31,7 @@ enum MuscleGroup: String, Codable, CaseIterable, Identifiable, Hashable {
     }
 }
 
+/// What is needed to do an exercise.
 enum Equipment: String, Codable, CaseIterable, Identifiable, Hashable {
     case bodyweight = "Bodyweight"
     case dumbbells = "Dumbbells"
@@ -42,6 +44,7 @@ enum Equipment: String, Codable, CaseIterable, Identifiable, Hashable {
     var title: String { rawValue }
 }
 
+/// One exercise, either built-in or from the online library.
 struct Exercise: Identifiable, Codable, Hashable {
     let id: String
     let name: String
@@ -63,6 +66,7 @@ struct Exercise: Identifiable, Codable, Hashable {
     }
 }
 
+/// One set: weight, repetitions and whether it is done.
 struct WorkoutSet: Identifiable, Codable, Hashable {
     var id: String = UUID().uuidString
     var loadKg: Double
@@ -70,12 +74,14 @@ struct WorkoutSet: Identifiable, Codable, Hashable {
     var completed: Bool = true
 }
 
+/// An exercise inside a workout, with its sets.
 struct LoggedExercise: Identifiable, Codable, Hashable {
     var id: String = UUID().uuidString
     var exerciseID: String
     var sets: [WorkoutSet]
 }
 
+/// One workout with its exercises, time and note.
 struct WorkoutSession: Identifiable, Codable, Hashable {
     var id: String
     var name: String
@@ -92,12 +98,14 @@ struct WorkoutSession: Identifiable, Codable, Hashable {
     var volumeKg: Double { completedSets.reduce(0) { $0 + Double($1.reps) * $1.loadKg } }
 }
 
+/// A set beats another when it is heavier, or has more repetitions at the same weight.
 extension WorkoutSet {
     func beats(_ other: WorkoutSet) -> Bool {
         loadKg == other.loadKg ? reps > other.reps : loadKg > other.loadKg
     }
 }
 
+/// The heaviest set of one exercise.
 struct BestLift: Identifiable, Hashable {
     let exerciseID: String
     let set: WorkoutSet
@@ -105,6 +113,7 @@ struct BestLift: Identifiable, Hashable {
     var id: String { exerciseID }
 }
 
+/// Keeps the saved workouts, the workout in progress and the exercise list.
 @Observable
 final class WorkoutStore {
     private static let storageKey = "workout.sessions"
@@ -129,6 +138,7 @@ final class WorkoutStore {
     /// Online: sends the change to the database (WorkoutCloudSync).
     @ObservationIgnored var onChange: (() -> Void)?
 
+    /// Loads the saved workouts. Demo mode starts with sample ones.
     init() {
         let saved: [WorkoutSession] = Persistence.load([WorkoutSession].self, key: Self.storageKey) ?? []
         sessions = saved.isEmpty && Persistence.usesDemoData ? WorkoutSeed.sessions() : saved
@@ -157,6 +167,7 @@ final class WorkoutStore {
         persist()
     }
 
+    /// Saves on the device, then tells the cloud sync.
     private func persist() {
         Persistence.save(sessions, key: Self.storageKey)
         Persistence.save(savedExercises, key: Self.savedExercisesKey)
@@ -172,16 +183,19 @@ final class WorkoutStore {
     var sortedSessions: [WorkoutSession] { sessions.sorted { $0.date > $1.date } }
     var latestSession: WorkoutSession? { sortedSessions.first }
 
+    /// The workouts of the current week.
     var sessionsThisWeek: [WorkoutSession] {
         let week = Date().weekInterval
         return sessions.filter { week.contains($0.date) }
     }
 
+    /// The workouts of the last days, with today included.
     func sessions(inLast days: Int) -> [WorkoutSession] {
         let start = Date().startOfDay.daysAgo(max(days - 1, 0))
         return sessions.filter { $0.date >= start }
     }
 
+    /// Starts a new workout. Each exercise begins with three empty sets.
     func startDraft(name: String = "Custom Workout", exerciseIDs: [String]) {
         let logged = exerciseIDs.compactMap { id -> LoggedExercise? in
             guard let ex = exercise(id: id) else { return nil }
@@ -215,6 +229,7 @@ final class WorkoutStore {
         clearPreselection()
     }
 
+    /// Adds an exercise to the workout in progress, or starts a new one.
     func addExerciseToDraft(_ exerciseID: String, sets: [WorkoutSet]) {
         saveIfOnline(exerciseID)
         let cleanSets = sets.isEmpty ? [WorkoutSet(loadKg: 0, reps: 10, completed: false)] : sets
@@ -241,6 +256,7 @@ final class WorkoutStore {
         draftSession = session
     }
 
+    /// Removes the workout in progress.
     func clearDraft() {
         draftSession = nil
         draftScheduledID = nil
@@ -305,6 +321,7 @@ final class WorkoutStore {
 
 // MARK: - Seed data
 
+/// Sample exercises and workouts.
 enum WorkoutSeed {
     /// Public-domain photos from github.com/yuhonas/free-exercise-db.
     private static func picture(_ name: String) -> URL? {
@@ -364,6 +381,7 @@ enum WorkoutSeed {
     /// Four sessions in the last two weeks; exactly one falls in the current week so Home shows "1 / 3".
     static func sessions() -> [WorkoutSession] {
         let now = Date()
+        /// Builds one sample workout from short values.
         func session(_ id: String, _ name: String, daysAgo: Int, minutes: Int, _ items: [(String, [(Double, Int)])]) -> WorkoutSession {
             WorkoutSession(
                 id: id, name: name, date: now.daysAgo(daysAgo), durationMinutes: minutes,

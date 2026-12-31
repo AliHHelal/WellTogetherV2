@@ -8,6 +8,7 @@ enum AchievementRoute: FeatureRoute {
     case history
     case levels
 
+    /// Opens the right screen for each route.
     @ViewBuilder var destination: some View {
         switch self {
         case .dashboard: AchievementsDashboardView()
@@ -17,6 +18,7 @@ enum AchievementRoute: FeatureRoute {
         }
     }
 
+    /// Example routes for the developer menu.
     static var samples: [AchievementRoute] {
         [
             .dashboard,

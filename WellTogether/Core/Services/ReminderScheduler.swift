@@ -12,6 +12,7 @@ enum ReminderScheduler {
         return "\(hour12):00 \(reminderHour < 12 ? "AM" : "PM")"
     }
 
+    /// Adds, changes or removes the daily reminder of one goal.
     static func sync(goal: WellnessGoal) {
         let center = UNUserNotificationCenter.current()
         let identifier = "goal-reminder-\(goal.id)"
@@ -40,6 +41,7 @@ enum ReminderScheduler {
 }
 
 
+/// The workout reminder from Settings.
 extension ReminderScheduler {
     /// Daily workout reminder (Settings → Workout reminders).
     static func syncWorkoutReminder(enabled: Bool) {

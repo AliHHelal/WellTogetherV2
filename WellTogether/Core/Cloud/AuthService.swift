@@ -20,11 +20,13 @@ protocol AuthService: AnyObject {
     func deleteUser() async throws
 }
 
+/// The signed-in Firebase user, with only the details the app needs.
 struct AuthUser: Equatable, Sendable {
     let uid: String
     let email: String
 }
 
+/// Every way a login or sign-up can fail, in the app's own words.
 enum AuthFailure: LocalizedError, Equatable {
     /// Wrong password or no such account. Never says which.
     case wrongCredentials
@@ -35,6 +37,7 @@ enum AuthFailure: LocalizedError, Equatable {
     case notSetUp
     case unknown
 
+    /// The message shown to the user for each failure.
     var errorDescription: String? {
         switch self {
         case .wrongCredentials: return "Incorrect email or password. Please try again."

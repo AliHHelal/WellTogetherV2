@@ -23,6 +23,7 @@ import SwiftUI
 //   • Already have an account? — Returns to sign-in → Login.
 //   • Login link —
 
+/// The sign-up screen.
 struct SignUpView: View {
     @Environment(SessionStore.self) private var session
     @Environment(Router.self) private var router

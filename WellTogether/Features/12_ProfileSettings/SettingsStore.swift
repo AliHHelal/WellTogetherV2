@@ -8,6 +8,7 @@ import Observation
 // │ amounts in the member's chosen units. Store values in ml and kg.         │
 // └──────────────────────────────────────────────────────────────────────────┘
 
+/// Who can see the member's profile.
 enum ProfileVisibility: String, Codable, CaseIterable, Identifiable, Hashable {
     case everyone = "Everyone"
     case friends = "Friends"
@@ -25,6 +26,7 @@ enum ProfileVisibility: String, Codable, CaseIterable, Identifiable, Hashable {
     }
 }
 
+/// Millilitres or ounces.
 enum VolumeUnit: String, Codable, CaseIterable, Identifiable, Hashable {
     case ml
     case flOz
@@ -42,6 +44,7 @@ enum VolumeUnit: String, Codable, CaseIterable, Identifiable, Hashable {
     var quickAdds: [Double] { self == .ml ? [250, 500] : [8, 16] }
 }
 
+/// Kilograms or pounds.
 enum WeightUnit: String, Codable, CaseIterable, Identifiable, Hashable {
     case kg
     case lb
@@ -55,6 +58,7 @@ enum WeightUnit: String, Codable, CaseIterable, Identifiable, Hashable {
     func toKG(_ value: Double) -> Double { self == .kg ? value : value / Self.lbPerKg }
 }
 
+/// Everything the member can change in Settings.
 struct AppSettings: Codable, Equatable {
     var visibility: ProfileVisibility = .friends
     var notifyWorkoutReminders = false
@@ -86,6 +90,7 @@ struct AppSettings: Codable, Equatable {
     }
 }
 
+/// Keeps the settings and shows amounts in the chosen units.
 @Observable
 final class SettingsStore {
     private(set) var settings: AppSettings
@@ -99,6 +104,7 @@ final class SettingsStore {
         settings = Persistence.load(AppSettings.self, key: Self.key) ?? AppSettings()
     }
 
+    /// Saves the new settings and tells the cloud sync.
     func save(_ updated: AppSettings) {
         settings = updated
         Persistence.save(updated, key: Self.key)
@@ -110,6 +116,7 @@ final class SettingsStore {
 
     // MARK: Notification categories
 
+    /// True when the member wants this kind of notification.
     func isEnabled(_ kind: NotificationKind) -> Bool {
         switch kind {
         case .trainingFeedback: return settings.notifyFeedback

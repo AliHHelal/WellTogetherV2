@@ -5,6 +5,7 @@ import SwiftUI
 //
 // Editable preferences that drive suggestions. Sensitive medical information is deliberately not requested.
 
+/// The screen for the member's preferences.
 struct PersonalizationQuestionnaireView: View {
     @Environment(RecommendationStore.self) private var recommendations
     @Environment(Router.self) private var router
@@ -26,6 +27,7 @@ struct PersonalizationQuestionnaireView: View {
         .wtBackPill("Recommendations Dashboard")
     }
 
+    /// The questions of the form.
     @ViewBuilder
     private func form(_ vm: PersonalizationViewModel) -> some View {
         @Bindable var vm = vm

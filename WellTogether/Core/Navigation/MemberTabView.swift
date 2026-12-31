@@ -22,6 +22,7 @@ struct MemberTabView: View {
         .tint(WTColor.orange)
     }
 
+    /// The first screen of each tab.
     @ViewBuilder
     private func root(for tab: AppTab) -> some View {
         switch tab {

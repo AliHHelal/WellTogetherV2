@@ -6,6 +6,7 @@ import SwiftUI
 // Explains a suggestion and lets the member choose whether to use it.
 // A suggestion is NEVER added to workout history automatically.
 
+/// The screen of one suggestion.
 struct RecommendationDetailsView: View {
     let recommendationID: String
 
@@ -27,6 +28,7 @@ struct RecommendationDetailsView: View {
         .wtBackPill("Recommendations Dashboard")
     }
 
+    /// The exercises or tips, and the buttons.
     private func content(for suggestion: Recommendation) -> some View {
         let equipment = recommendations.preferences.equipment.map(\.title).sorted().first
 

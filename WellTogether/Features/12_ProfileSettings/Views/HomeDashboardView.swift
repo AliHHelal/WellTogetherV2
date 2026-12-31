@@ -5,6 +5,7 @@ import SwiftUI
 //
 // The member landing screen. Compact shortcuts reach every feature beyond the five fixed tabs.
 
+/// The first screen after login.
 struct HomeDashboardView: View {
     @Environment(ProfileStore.self) private var profile
     @Environment(NotificationStore.self) private var notifications
@@ -14,6 +15,7 @@ struct HomeDashboardView: View {
     @Environment(SettingsStore.self) private var settings
     @Environment(Router.self) private var router
 
+    /// One button of the shortcut grid.
     private struct Shortcut: Identifiable {
         let id: String
         let title: String
@@ -22,6 +24,7 @@ struct HomeDashboardView: View {
         let action: () -> Void
     }
 
+    /// The shortcuts and where they lead.
     private var shortcuts: [Shortcut] {
         [
             Shortcut(id: "workouts", title: "Workouts", symbol: "dumbbell.fill", tint: WTColor.orange) { router.openTab(.workout) },
@@ -75,6 +78,7 @@ struct HomeDashboardView: View {
 
     // MARK: Pieces
 
+    /// The bell with the number of new notifications.
     private var notificationBell: some View {
         Button {
             router.push(.shared(.notifications))
@@ -100,6 +104,7 @@ struct HomeDashboardView: View {
         .accessibilityLabel("Notifications, \(notifications.unreadCount) unread")
     }
 
+    /// The bar that opens the new notifications.
     private var unreadBanner: some View {
         Button {
             router.push(.shared(.notifications))
@@ -118,6 +123,7 @@ struct HomeDashboardView: View {
         .buttonStyle(.plain)
     }
 
+    /// Today's workout minutes, water and calories.
     private var glanceCard: some View {
         let todayMinutes = workouts.sessions
             .filter { $0.date.isSameDay(as: Date()) }

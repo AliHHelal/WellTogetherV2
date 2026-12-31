@@ -26,6 +26,7 @@ import SwiftUI
 // One screen, three states: open (decision form) · confirmation dialog · resolved (read-only decision).
 // MVVM: ReportDetailsViewModel validates and applies; ModerationStore writes the audit entry.
 
+/// The screen of one report.
 struct ReportDetailsView: View {
     let reportID: String
 
@@ -48,6 +49,7 @@ struct ReportDetailsView: View {
         .adminOnly()
     }
 
+    /// The report, the content and the decision.
     @ViewBuilder
     private func content(_ report: Report) -> some View {
         @Bindable var vm = viewModel
@@ -102,6 +104,7 @@ struct ReportDetailsView: View {
 
     // MARK: Header + evidence
 
+    /// The report's number, status and reason.
     private func header(_ report: Report, name: String) -> some View {
         WTCard {
             VStack(alignment: .leading, spacing: 10) {
@@ -122,6 +125,7 @@ struct ReportDetailsView: View {
         .accessibilityElement(children: .combine)
     }
 
+    /// The words that were reported.
     private func excerptCard(_ report: Report) -> some View {
         VStack(alignment: .leading, spacing: WTSpace.s) {
             SectionLabel("Reported content")
@@ -142,6 +146,7 @@ struct ReportDetailsView: View {
         }
     }
 
+    /// One line with a label and a value.
     private func line(_ label: String, _ value: String) -> some View {
         HStack(alignment: .firstTextBaseline) {
             Text(label).font(.subheadline).foregroundStyle(WTColor.textSecondary)
@@ -153,6 +158,7 @@ struct ReportDetailsView: View {
 
     // MARK: Decision form (open reports)
 
+    /// The choices, the suspension length and the reason.
     @ViewBuilder
     private func decisionSection(_ report: Report) -> some View {
         @Bindable var vm = viewModel
@@ -194,6 +200,7 @@ struct ReportDetailsView: View {
 
     // MARK: Resolved (read-only)
 
+    /// The decision that was made, for a closed report.
     private func resolvedCard(_ report: Report) -> some View {
         let decision = store.decision(for: report.id)
         return VStack(alignment: .leading, spacing: WTSpace.s) {
@@ -217,6 +224,7 @@ struct ReportDetailsView: View {
 
 // MARK: - One decision option
 
+/// One choice with its explanation.
 private struct DecisionRow: View {
     let action: ModerationAction
     let contentType: String

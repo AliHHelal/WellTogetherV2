@@ -5,6 +5,7 @@ import SwiftUI
 //
 // A focused form for a member-defined daily goal. State and validation live in `CreateGoalViewModel`.
 
+/// The screen for a new goal.
 struct CreateGoalView: View {
     @Environment(WellnessStore.self) private var wellness
     @Environment(AppEnvironment.self) private var env

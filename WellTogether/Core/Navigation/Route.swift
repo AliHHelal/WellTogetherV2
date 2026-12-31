@@ -57,6 +57,7 @@ enum Route: Hashable {
         ]
     }
 
+    /// The name shown in the developer menu.
     var debugLabel: String {
         switch self {
         case .auth(let r): return r.debugLabel

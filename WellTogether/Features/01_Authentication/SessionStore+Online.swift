@@ -25,12 +25,14 @@ struct AccountDocument: Codable, Equatable {
     /// A copy for the admin's account list, written only by set-role.mjs. Permissions never depend on it.
     var role: UserRole?
 
+    /// The saved account as the profile that the screens use.
     var profile: UserProfile {
         UserProfile(displayName: displayName, username: username, email: email, bio: bio, fitnessGoal: fitnessGoal,
                     experience: experience, weeklyTarget: weeklyTarget, wellnessPriorities: wellnessPriorities,
                     avatarSymbol: avatarSymbol, avatarURL: avatarURL)
     }
 
+    /// Copies an edited profile back into the saved account.
     mutating func apply(_ profile: UserProfile) {
         displayName = profile.displayName
         username = profile.username
@@ -59,6 +61,7 @@ struct PublicProfile: Codable, Equatable {
     var staffRole: UserRole?
 }
 
+/// The connection to Firebase login and to the account documents.
 @MainActor
 final class OnlineAccounts {
     let auth: AuthService
@@ -70,6 +73,7 @@ final class OnlineAccounts {
     /// Deletes every document this person owns. Set by AppModel.
     var deleteData: (() async throws -> Void)?
 
+    /// Remembers the login service and the database.
     init(auth: AuthService, database: CloudDatabase) {
         self.auth = auth
         self.database = database
@@ -90,6 +94,7 @@ final class OnlineAccounts {
     }
 }
 
+/// The online versions of login, sign-up and the account changes.
 extension SessionStore {
 
     // MARK: Launch
@@ -115,6 +120,7 @@ extension SessionStore {
 
     // MARK: Log in / sign up
 
+    /// Signs in and loads the account. If loading fails, the user is signed out again.
     @MainActor
     func logInOnline(email: String, password: String) async throws -> LoginViewModel.Outcome {
         guard let online else { throw AuthFailure.unknown }
@@ -210,6 +216,7 @@ extension SessionStore {
 
     // MARK: Account changes
 
+    /// Checks the current password before an important change.
     @MainActor
     private func confirm(_ password: String) async throws -> OnlineAccounts {
         guard let online else { throw AuthFailure.unknown }
@@ -232,6 +239,7 @@ extension SessionStore {
         catch AuthFailure.emailTaken { throw AccountError.emailTaken }
     }
 
+    /// Checks the new password and changes it in Firebase.
     @MainActor
     func changePasswordOnline(current: String, new: String) async throws {
         if let problem = AuthValidation.passwordProblem(new, email: currentEmail ?? "") { throw AccountError.weakPassword(problem) }

@@ -25,6 +25,7 @@ import SwiftUI
 // One screen, three states: active · invitation (Accept / Decline) · completed.
 // MVVM: progress entry + validation live in ChallengeDetailsViewModel; data and rules in ChallengeStore.
 
+/// The screen of one challenge.
 struct ChallengeDetailsView: View {
     let challengeID: String
 
@@ -54,6 +55,7 @@ struct ChallengeDetailsView: View {
 
     // MARK: Content
 
+    /// The parts of the screen. An invited person sees less than someone who takes part.
     @ViewBuilder
     private func content(_ challenge: Challenge) -> some View {
         let isParticipant = store.isParticipant(in: challenge.id)
@@ -96,6 +98,7 @@ struct ChallengeDetailsView: View {
         withAnimation(.easeOut(duration: 0.15)) { confirmation = new }
     }
 
+    /// The name, type, target, dates and host.
     private func headerCard(_ challenge: Challenge) -> some View {
         WTCard {
             VStack(alignment: .leading, spacing: 10) {
@@ -121,6 +124,7 @@ struct ChallengeDetailsView: View {
         .accessibilityElement(children: .combine)
     }
 
+    /// One line with a label and a value.
     private func infoLine(_ label: String, _ value: String) -> some View {
         HStack(alignment: .firstTextBaseline) {
             Text(label).font(.subheadline).foregroundStyle(WTColor.textSecondary)
@@ -132,6 +136,7 @@ struct ChallengeDetailsView: View {
 
     // MARK: Your progress
 
+    /// My progress and the field for adding more.
     private func progressCard(_ challenge: Challenge) -> some View {
         @Bindable var vm = viewModel
         let total = store.myTotal(in: challenge.id)
@@ -169,6 +174,7 @@ struct ChallengeDetailsView: View {
 
     // MARK: Participants
 
+    /// Everyone in the challenge, in order of their place.
     private func participantsCard(_ challenge: Challenge) -> some View {
         let ranking = store.ranking(of: challenge.id)
         return VStack(alignment: .leading, spacing: WTSpace.s) {
@@ -196,6 +202,7 @@ struct ChallengeDetailsView: View {
 
     // MARK: Bottom bar
 
+    /// The buttons that fit the challenge's status.
     @ViewBuilder
     private func bottomBar(_ challenge: Challenge) -> some View {
         WTBottomBar {
@@ -236,6 +243,7 @@ struct ChallengeDetailsView: View {
 
     // MARK: Confirmation
 
+    /// The question shown before declining, ending, leaving or cancelling.
     @ViewBuilder
     private func dialog(_ challenge: Challenge) -> some View {
         switch confirmation {

@@ -20,6 +20,7 @@ import SwiftUI
 //   • Edit Sets link — Returns to the set entries without saving → Active
 //     Workout.
 
+/// The screen shown after a workout, and when a saved workout is opened.
 struct WorkoutSummaryView: View {
     let sessionID: String?
     @Environment(WorkoutStore.self) private var workouts
@@ -31,11 +32,13 @@ struct WorkoutSummaryView: View {
     @State private var showDeleteConfirm = false
     @State private var savedRoutineName: String?
 
+    /// The saved workout that this screen was opened with.
     private var savedSession: WorkoutSession? {
         guard let sessionID else { return nil }
         return workouts.session(id: sessionID)
     }
 
+    /// The workout to show: the one just saved, the one opened, or the unsaved draft.
     private var activeSession: WorkoutSession? {
         if let savedID = vm.savedSessionID, let saved = workouts.session(id: savedID) { return saved }
         return savedSession ?? workouts.draftSession

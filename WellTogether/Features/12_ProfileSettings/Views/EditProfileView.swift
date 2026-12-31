@@ -10,6 +10,7 @@ import PhotosUI
 // DEVIATION FROM THE DESIGN DOCUMENT: the document says "no file is uploaded". The group chose to add real
 // photo upload (Cloudinary free plan, unsigned preset). The avatar symbols from the document are still there.
 
+/// The screen for changing the profile.
 struct EditProfileView: View {
     @Environment(ProfileStore.self) private var profileStore
     @Environment(Router.self) private var router
@@ -31,6 +32,7 @@ struct EditProfileView: View {
         .wtBackPill("My Profile")
     }
 
+    /// The fields of the form.
     @ViewBuilder
     private func form(_ vm: EditProfileViewModel) -> some View {
         @Bindable var vm = vm
@@ -171,6 +173,7 @@ private struct AvatarEditorSheet: View {
 
     // MARK: Photo
 
+    /// Choosing a photo, with the progress of the upload.
     @ViewBuilder
     private var photoSection: some View {
         let state = upload?.state ?? .idle
@@ -213,6 +216,7 @@ private struct AvatarEditorSheet: View {
         }
     }
 
+    /// One symbol to use in place of a photo.
     private func symbolButton(_ symbol: String?) -> some View {
         let selected = previewURL == nil && previewSymbol == symbol
         return Button {
@@ -243,6 +247,7 @@ private struct AvatarEditorSheet: View {
         AvatarUploadViewModel(uploader: MediaUploadService(), saver: ProfileAvatarSaver(profile: profileStore))
     }
 
+    /// Reads the chosen photo and starts the upload.
     private func handle(_ item: PhotosPickerItem) async {
         defer { pickerItem = nil }
         guard let data = try? await item.loadTransferable(type: Data.self) else {

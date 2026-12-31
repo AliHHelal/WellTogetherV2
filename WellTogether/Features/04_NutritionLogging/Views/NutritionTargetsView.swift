@@ -4,6 +4,7 @@ import SwiftUI
 // OWNER: Amjad Hussain
 // The member sets these. An advisor can set them too, and the screen says who did.
 
+/// The screen for changing the daily targets.
 struct NutritionTargetsView: View {
     @Environment(NutritionStore.self) private var nutrition
     @Environment(Router.self) private var router

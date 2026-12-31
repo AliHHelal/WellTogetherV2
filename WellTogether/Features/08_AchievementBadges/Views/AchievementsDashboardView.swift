@@ -6,6 +6,7 @@ import SwiftUI
 // A readable list that separates unlocked badges from progress toward locked ones.
 // Badges are rule-based (see AchievementModels.swift) and always say exactly how they are earned.
 
+/// The screen with all badges.
 struct AchievementsDashboardView: View {
     @Environment(AppEnvironment.self) private var env
     @Environment(AchievementStore.self) private var achievements

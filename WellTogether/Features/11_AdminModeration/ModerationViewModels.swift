@@ -9,6 +9,7 @@ import Observation
 // │ append-only audit list. The store is passed into each method.            │
 // └──────────────────────────────────────────────────────────────────────────┘
 
+/// The report's priority, ready to show on screen.
 extension Report {
     var priorityText: String { priority.rawValue }
     var isHighPriority: Bool { priority == .high }
@@ -16,6 +17,7 @@ extension Report {
 
 // MARK: - Reported Content (queue)
 
+/// The search and filters of the report list.
 @MainActor
 @Observable
 final class ReportedContentViewModel {
@@ -57,12 +59,14 @@ final class ReportedContentViewModel {
 
 /// What people are told about a decision. The admin's private reason and the reporter's identity are never included.
 enum ModerationNotices {
+    /// One notification to send after a decision.
     struct Notice {
         var memberID: String
         var title: String
         var body: String
     }
 
+    /// Tells the reporter the result, and the reported person unless the report was dismissed.
     static func resolved(_ report: Report, action: ModerationAction, duration: SuspensionDuration) -> [Notice] {
         let content = report.contentType.lowercased()
         var notices: [Notice] = []
@@ -88,12 +92,14 @@ enum ModerationNotices {
         return notices
     }
 
+    /// The notification about a suspension.
     static func suspended(_ memberID: String, _ duration: SuspensionDuration) -> Notice {
         let end = Calendar.current.date(byAdding: .day, value: duration.days, to: Date()) ?? Date()
         return Notice(memberID: memberID, title: "Your account was suspended until \(end.mediumDate)",
                       body: "An admin suspended your account for \(duration.title).")
     }
 
+    /// The notification when a suspension ends early.
     static func reinstated(_ memberID: String) -> Notice {
         Notice(memberID: memberID, title: "Your account is active again (\(Date().mediumDate))",
                body: "An admin ended your suspension early.")
@@ -109,6 +115,7 @@ enum ModerationNotices {
 
 // MARK: - Report Details (decision form)
 
+/// The decision form on the report screen.
 @MainActor
 @Observable
 final class ReportDetailsViewModel {
@@ -132,6 +139,7 @@ final class ReportDetailsViewModel {
         showErrors && action == nil ? "Choose what to do with this report." : nil
     }
 
+    /// The message under the reason.
     var reasonError: String? {
         guard showErrors else { return nil }
         let trimmed = reasonText.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -184,6 +192,7 @@ final class ReportDetailsViewModel {
 
 // MARK: - User Management
 
+/// The account list: search, suspend and lift a suspension.
 @MainActor
 @Observable
 final class UserManagementViewModel {
@@ -195,18 +204,21 @@ final class UserManagementViewModel {
     // Lift suspension dialog (shares `reasonText` and `showErrors` with the suspend dialog; only one is open)
     private(set) var liftTargetID: String?
 
+    /// Opens the window for ending a suspension.
     func openLift(for account: ManagedAccount) {
         guard account.isSuspended else { return }
         cancelSuspend()
         liftTargetID = account.id
     }
 
+    /// Closes the window without a change.
     func cancelLift() {
         liftTargetID = nil
         reasonText = ""
         showErrors = false
     }
 
+    /// Ends the suspension, tells the member and closes the window.
     func confirmLift(into store: ModerationStore, notifications: NotificationStore) {
         showErrors = true
         guard let id = liftTargetID, store.liftSuspension(userID: id, reason: reasonText) else { return }
@@ -220,6 +232,7 @@ final class UserManagementViewModel {
     var reasonText = ""
     private(set) var showErrors = false
 
+    /// The accounts that match the search and the filter.
     func filtered(_ store: ModerationStore) -> [ManagedAccount] {
         let query = search.trimmingCharacters(in: .whitespaces).lowercased()
         return store.accounts
@@ -243,6 +256,7 @@ final class UserManagementViewModel {
 
     var isSuspendDialogOpen: Bool { suspendTargetID != nil }
 
+    /// Opens the window for suspending an account.
     func openSuspend(for account: ManagedAccount) {
         guard canSuspend(account) else { return }
         suspendTargetID = account.id
@@ -251,12 +265,14 @@ final class UserManagementViewModel {
         showErrors = false
     }
 
+    /// Closes the window without a change.
     func cancelSuspend() {
         suspendTargetID = nil
         reasonText = ""
         showErrors = false
     }
 
+    /// The message under the reason.
     var reasonError: String? {
         guard showErrors else { return nil }
         let trimmed = reasonText.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -282,6 +298,7 @@ final class UserManagementViewModel {
 
 // MARK: - Moderation History
 
+/// The search and filters of the decision history.
 @MainActor
 @Observable
 final class ModerationHistoryViewModel {

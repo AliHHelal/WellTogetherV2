@@ -8,6 +8,7 @@ import Observation
 // │ In demo mode only the member on this device can receive them.            │
 // └──────────────────────────────────────────────────────────────────────────┘
 
+/// The form for a coach's workout plan.
 @MainActor
 @Observable
 final class CoachPlanViewModel {
@@ -22,6 +23,7 @@ final class CoachPlanViewModel {
     var hasEdits: Bool { !name.isEmpty || !note.isEmpty || !items.isEmpty }
     private var trimmedName: String { name.trimmingCharacters(in: .whitespacesAndNewlines) }
 
+    /// The message under the plan's name.
     var nameError: String? {
         guard showErrors else { return nil }
         if trimmedName.isEmpty { return "Give the plan a name." }
@@ -30,6 +32,7 @@ final class CoachPlanViewModel {
 
     var listError: String? { showErrors && items.isEmpty ? "Add at least one exercise." : nil }
 
+    /// Adds an exercise. An online one is sent with the plan, so the member can open it too.
     func add(_ exercise: Exercise) {
         items.append(RoutineExercise(exerciseID: exercise.id, loadKg: exercise.equipment == .bodyweight ? 0 : 10,
                                      online: exercise.isOnline ? exercise : nil))
@@ -37,6 +40,7 @@ final class CoachPlanViewModel {
 
     func remove(_ id: String) { items.removeAll { $0.id == id } }
 
+    /// Changes one exercise in the plan.
     func change(_ id: String, _ edit: (inout RoutineExercise) -> Void) {
         guard let index = items.firstIndex(where: { $0.id == id }) else { return }
         edit(&items[index])
@@ -64,6 +68,7 @@ final class CoachPlanViewModel {
     }
 }
 
+/// The form for the targets an advisor sets.
 @MainActor
 @Observable
 final class AdvisorTargetsViewModel {
@@ -75,6 +80,7 @@ final class AdvisorTargetsViewModel {
     private(set) var isSaved = false
     private var loaded = false
 
+    /// Fills the form once with the member's current targets.
     func load(_ targets: NutritionTargets) {
         guard !loaded else { return }
         loaded = true

@@ -23,6 +23,7 @@ protocol AvatarSaving {
 struct ProfileAvatarSaver: AvatarSaving {
     let profile: ProfileStore
 
+    /// Saves the photo's address in the profile. A photo replaces the symbol.
     func saveAvatar(url: URL, publicID: String) async throws {
         var updated = profile.profile
         updated.avatarURL = url
@@ -31,9 +32,11 @@ struct ProfileAvatarSaver: AvatarSaving {
     }
 }
 
+/// The steps of a photo upload: choose, send, save.
 @MainActor
 @Observable
 final class AvatarUploadViewModel {
+    /// What the photo editor shows now.
     enum State: Equatable {
         case idle
         case uploading(progress: Double)
@@ -47,11 +50,13 @@ final class AvatarUploadViewModel {
     private let saver: AvatarSaving
     private var task: Task<Void, Never>?
 
+    /// Gets the upload service and the place where the result is saved.
     init(uploader: MediaUploading, saver: AvatarSaving) {
         self.uploader = uploader
         self.saver = saver
     }
 
+    /// True while a photo is being sent.
     var isBusy: Bool {
         if case .uploading = state { return true }
         return false
@@ -89,6 +94,7 @@ final class AvatarUploadViewModel {
         }
     }
 
+    /// Stops the upload.
     func cancel() {
         task?.cancel()
         task = nil
@@ -106,6 +112,7 @@ final class AvatarUploadViewModel {
         if !isBusy { state = .idle }
     }
 
+    /// Moves the progress bar.
     private func updateProgress(_ fraction: Double) {
         guard case .uploading = state else { return }
         state = .uploading(progress: fraction)

@@ -24,6 +24,7 @@ import SwiftUI
 //   • Back to Feed link — Returns to the original feed → Social Feed / Group
 //     Feed.
 
+/// The screen of one post with its comments.
 struct PostDetailsView: View {
     let postID: String
     var startsWithReport: Bool = false
@@ -79,6 +80,7 @@ struct PostDetailsView: View {
 
     // MARK: Content
 
+    /// The post, its buttons and its comments.
     private func content(_ post: Post) -> some View {
         let names = SocialNames(social: social, profile: profile)
         let comments = visibleComments(of: post)
@@ -197,6 +199,7 @@ struct PostDetailsView: View {
         social.receiveComment("Well done, keep going!", from: friend.id, on: post.id, blocks: blocks, notifications: notifications)
     }
 
+    /// One comment, with buttons to edit, delete or report it.
     private func commentRow(_ comment: PostComment, on post: Post, names: SocialNames) -> some View {
         let isMine = comment.authorID == SocialStore.meID
         return WTCard(padding: 12) {
@@ -253,6 +256,7 @@ struct PostDetailsView: View {
         }
     }
 
+    /// The box for writing or editing a comment.
     private func commentBox(_ post: Post) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             if composer.editing != nil {
@@ -308,6 +312,7 @@ struct PostDetailsView: View {
 
     // MARK: Unavailable
 
+    /// Shown when the post is deleted or may not be seen.
     private func unavailable(title: String, message: String, groupID: String?) -> some View {
         WTScreen(title: "Post") {
             EmptyStateView(systemImage: "eye.slash", title: title, message: message)
@@ -325,6 +330,7 @@ struct PostDetailsView: View {
         ownedBySocial ? post.likeCount : community.likeCount(post)
     }
 
+    /// Friends' posts and group posts are kept in different stores.
     private func toggleLike(_ post: Post) {
         if ownedBySocial {
             social.toggleLike(post.id)
@@ -333,6 +339,7 @@ struct PostDetailsView: View {
         }
     }
 
+    /// Opens the report form for the post.
     private func openReport(for post: Post) {
         guard post.authorID != SocialStore.meID else { return }   // never your own post
         banner = nil

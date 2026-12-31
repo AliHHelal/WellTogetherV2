@@ -10,6 +10,7 @@ import Foundation
 // │  removedContent/{id}    everyone, so all phones hide the same posts      │
 // └──────────────────────────────────────────────────────────────────────────┘
 
+/// Keeps reports, decisions and suspensions the same for everyone.
 final class ModerationCloudSync: FeatureSync {
     struct SuspensionDocument: Codable { var until: Date }
     struct RemovedDocument: Codable { var removedAt: Date }
@@ -24,11 +25,13 @@ final class ModerationCloudSync: FeatureSync {
     private var suspendedUntil: [String: Date] = [:]
     private var reportIDs: [String] = []
 
+    /// Nothing is loaded until start() is called.
     init(env: AppEnvironment, context: CloudContext) {
         self.env = env
         self.context = context
     }
 
+    /// An admin loads every report. A member loads only their own.
     func start() {
         guard context.role == .member || context.role == .admin else { return }
         store.adminName = context.displayName
@@ -54,12 +57,14 @@ final class ModerationCloudSync: FeatureSync {
         store.onCloud = { [weak self] in self?.send($0) }
     }
 
+    /// Stops listening for changes.
     func stop() {
         listeners.forEach { $0.stop() }
         listeners = []
         store.onCloud = nil
     }
 
+    /// Loads the accounts and the decision history. Admins only.
     private func watchAdminLists() {
         listeners.append(context.watch(CloudQuery(path: "users"), as: AccountDocument.self) { [weak self] in
             self?.people = $0
@@ -70,6 +75,7 @@ final class ModerationCloudSync: FeatureSync {
         })
     }
 
+    /// Joins each account with its suspension.
     private func showAccounts() {
         guard context.role == .admin else {
             // The member's own account is all RootView needs to show "Account Suspended".
@@ -85,6 +91,7 @@ final class ModerationCloudSync: FeatureSync {
 
     // MARK: Sending reports and decisions
 
+    /// Sends a new report or an admin's decision to Firestore.
     private func send(_ change: ModerationChange) {
         switch change {
         case .reported(let report):
@@ -109,6 +116,7 @@ final class ModerationCloudSync: FeatureSync {
         }
     }
 
+    /// Saves until when the account is suspended.
     private func suspension(of userID: String, _ duration: SuspensionDuration) -> CloudWrite {
         let until = store.account(id: userID)?.suspendedUntil
             ?? Calendar.current.date(byAdding: .day, value: duration.days, to: Date()) ?? Date()
@@ -137,7 +145,9 @@ final class ModerationCloudSync: FeatureSync {
     }
 }
 
+/// Used when a report is sent or received.
 private extension Report {
+    /// Changes the ids between the app's own and the cloud's.
     func with(ids translate: (String) -> String) -> Report {
         var copy = self
         copy.reportedUserID = translate(reportedUserID)

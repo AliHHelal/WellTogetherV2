@@ -20,6 +20,7 @@ import SwiftUI
 //
 // Data: ChallengeStore (challenges, status, rankings). No form here, so no view model is needed.
 
+/// The screen with all my challenges.
 struct ChallengesDashboardView: View {
     enum Filter: String, CaseIterable, Hashable {
         case all = "All", active = "Active", invited = "Invited", completed = "Completed"
@@ -75,6 +76,7 @@ struct ChallengesDashboardView: View {
         store.challenges(with: .invited).filter { !blocks.isBlocked($0.hostID) }
     }
 
+    /// How many challenges the chosen filter shows.
     private var visibleCount: Int {
         switch filter {
         case .all: return invitations.count + store.activeCount + store.challenges(with: .completed).count
@@ -84,6 +86,7 @@ struct ChallengesDashboardView: View {
         }
     }
 
+    /// The title shown when the list is empty.
     private var emptyTitle: String {
         switch filter {
         case .all: return "No challenges yet"
@@ -93,6 +96,7 @@ struct ChallengesDashboardView: View {
         }
     }
 
+    /// One group of cards with a title. Hidden when it is empty.
     @ViewBuilder
     private func section(_ title: String, challenges: [Challenge], show: Bool) -> some View {
         if show && !challenges.isEmpty {
@@ -108,6 +112,7 @@ struct ChallengesDashboardView: View {
 
 // MARK: - One challenge card
 
+/// One challenge in the list.
 private struct ChallengeCard: View {
     let challenge: Challenge
     @Environment(ChallengeStore.self) private var store
@@ -161,6 +166,7 @@ private struct ChallengeCard: View {
         .accessibilityHint(challenge.status == .completed ? "Opens the final results" : "Opens the challenge")
     }
 
+    /// "1 participant" or "3 participants".
     private var participantText: String {
         let count = challenge.totals.count
         return "\(count) participant\(count == 1 ? "" : "s")"
@@ -170,6 +176,7 @@ private struct ChallengeCard: View {
         challenge.status == .completed ? WTColor.textSecondary : WTColor.orange
     }
 
+    /// A finished challenge opens its results and the others open their details.
     private var destination: Route {
         challenge.status == .completed
             ? .challenges(.results(challengeID: challenge.id))

@@ -11,6 +11,7 @@ import Foundation
 // │  groups/{gid}, groupRequests/{gid}_{uid}                                 │
 // └──────────────────────────────────────────────────────────────────────────┘
 
+/// Keeps people, friends, posts and groups the same for everyone.
 final class CommunityCloudSync: FeatureSync {
     private let env: AppEnvironment
     private let context: CloudContext
@@ -26,11 +27,13 @@ final class CommunityCloudSync: FeatureSync {
     /// Who may see my friends-only posts, as saved with each post.
     private var savedAudience: [String: Set<String>] = [:]
 
+    /// Nothing is loaded until start() is called.
     init(env: AppEnvironment, context: CloudContext) {
         self.env = env
         self.context = context
     }
 
+    /// Starts every list, then sends each later change to Firestore.
     func start() {
         watchPeople()   // staff also need names and photos
         guard context.role == .member else { return }
@@ -41,6 +44,7 @@ final class CommunityCloudSync: FeatureSync {
         env.community.onCloud = { [weak self] in self?.send($0) }
     }
 
+    /// Stops listening for changes.
     func stop() {
         listeners.forEach { $0.stop() }
         listeners = []
@@ -52,6 +56,7 @@ final class CommunityCloudSync: FeatureSync {
 
     // MARK: People and friends
 
+    /// One friend request the way it is saved in Firestore.
     struct RequestDocument: Codable {
         var fromUid: String
         var toUid: String
@@ -62,6 +67,7 @@ final class CommunityCloudSync: FeatureSync {
         var members: [String]
     }
 
+    /// Loads the names and photos of the members.
     private func watchPeople() {
         listeners.append(context.watch(CloudQuery(path: "publicProfiles"), as: PublicProfile.self) { [weak self] people in
             guard let self else { return }
@@ -75,7 +81,9 @@ final class CommunityCloudSync: FeatureSync {
         })
     }
 
+    /// Loads the friend requests I sent and received, and my friends.
     private func watchFriends() {
+        /// Loads the requests of one direction.
         func requests(_ field: String, _ direction: FriendRequest.Direction, _ save: @escaping ([FriendRequest]) -> Void) {
             let query = CloudQuery(path: "friendRequests", filters: [.equal(field, uid)])
             listeners.append(context.watch(query, as: RequestDocument.self) { [weak self] documents in
@@ -105,6 +113,7 @@ final class CommunityCloudSync: FeatureSync {
 
     // MARK: Posts
 
+    /// One post the way it is saved in Firestore.
     struct PostDocument: Codable {
         var authorID: String
         var text: String
@@ -125,7 +134,9 @@ final class CommunityCloudSync: FeatureSync {
         var touched: String?
     }
 
+    /// Loads the posts I may see: public ones, my friends' and my own.
     private func watchPosts() {
+        /// Opens one of the post lists.
         func posts(_ name: String, _ filter: CloudQuery.Filter) {
             listeners.append(context.watch(CloudQuery(path: "posts", filters: [filter]), as: PostDocument.self) { [weak self] in
                 self?.show($0, from: name)
@@ -136,6 +147,7 @@ final class CommunityCloudSync: FeatureSync {
         posts("friends", .arrayContains("visibleTo", uid))
     }
 
+    /// Keeps the posts of one list and shows all lists together.
     private func show(_ documents: [(id: String, value: PostDocument)], from source: String) {
         found[source] = documents.map { post(id: $0.id, $0.value) }
         for (id, document) in documents where document.authorID == uid && document.audience == .friends {
@@ -145,6 +157,7 @@ final class CommunityCloudSync: FeatureSync {
         if source == "mine" { shareMyPostsWithFriends() }
     }
 
+    /// Joins the lists. A post that is in two of them is shown once.
     private func showPosts() {
         var all: [String: Post] = [:]
         for post in found.values.flatMap({ $0 }) { all[post.id] = post }
@@ -153,6 +166,7 @@ final class CommunityCloudSync: FeatureSync {
         env.refreshBadges()
     }
 
+    /// Turns the Firestore document into the app's own Post.
     private func post(id: String, _ document: PostDocument) -> Post {
         let likes = document.likedBy ?? []
         var comments = (document.comments ?? [:]).map(\.value)
@@ -180,6 +194,7 @@ final class CommunityCloudSync: FeatureSync {
 
     // MARK: Groups
 
+    /// One request to join a group the way it is saved in Firestore.
     struct GroupRequestDocument: Codable {
         var groupID: String
         var memberID: String
@@ -187,6 +202,7 @@ final class CommunityCloudSync: FeatureSync {
         var date: Date
     }
 
+    /// Loads all groups and the requests to join them.
     private func watchGroups() {
         listeners.append(context.watch(CloudQuery(path: "groups"), as: CommunityGroup.self) { [weak self] documents in
             guard let self else { return }
@@ -208,6 +224,7 @@ final class CommunityCloudSync: FeatureSync {
         })
     }
 
+    /// Listens only to the posts of the groups I am in.
     private func watchGroupPosts() {
         let joined = env.community.joinedGroupIDs
         for (id, listener) in groupListeners where !joined.contains(id) {
@@ -227,6 +244,7 @@ final class CommunityCloudSync: FeatureSync {
 
     // MARK: Sending what the member did
 
+    /// Sends one change to friends, posts or comments.
     private func send(_ change: SocialChange) {
         let myName = context.displayName
         switch change {
@@ -294,6 +312,7 @@ final class CommunityCloudSync: FeatureSync {
         }
     }
 
+    /// Sends one change to a group.
     private func send(_ change: GroupChange) {
         let myName = context.displayName
         switch change {
@@ -354,6 +373,7 @@ final class CommunityCloudSync: FeatureSync {
 
     // MARK: Deleting the account
 
+    /// Everything to remove when the member deletes the account.
     func writesToDeleteEverything() async throws -> [CloudWrite] {
         guard context.role == .member else { return [] }
         let social = env.social
@@ -386,6 +406,7 @@ final class CommunityCloudSync: FeatureSync {
     }
 }
 
+/// Changes the ids between the app's own and the cloud's.
 private extension CommunityGroup {
     /// The same group with every person's id translated.
     func with(ids translate: (String) -> String) -> CommunityGroup {

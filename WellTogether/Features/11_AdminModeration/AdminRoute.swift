@@ -13,6 +13,7 @@ enum AdminRoute: FeatureRoute {
     /// Moderation History filtered to one account (from User Management → View User Audit History).
     case userHistory(userID: String)
 
+    /// Opens the right screen for each route.
     @ViewBuilder var destination: some View {
         switch self {
         case .dashboard: AdminDashboardView()
@@ -25,6 +26,7 @@ enum AdminRoute: FeatureRoute {
         }
     }
 
+    /// Example routes for the developer menu.
     static var samples: [AdminRoute] {
         [
             .dashboard,

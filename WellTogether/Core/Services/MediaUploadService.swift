@@ -14,6 +14,7 @@ import UniformTypeIdentifiers
 
 // MARK: - Result & errors
 
+/// What Cloudinary returns after an upload.
 struct UploadedMedia: Equatable, Sendable {
     /// Cloudinary's `secure_url` (https). This is what we store in Firestore.
     let secureURL: URL
@@ -24,6 +25,7 @@ struct UploadedMedia: Equatable, Sendable {
     let bytes: Int
 }
 
+/// Every way an upload can fail.
 enum MediaUploadError: LocalizedError, Equatable {
     case notConfigured
     case unreadableImage
@@ -36,6 +38,7 @@ enum MediaUploadError: LocalizedError, Equatable {
     case server(Int)
     case badResponse
 
+    /// The message shown to the user for each failure.
     var errorDescription: String? {
         switch self {
         case .notConfigured:
@@ -64,6 +67,7 @@ enum MediaUploadError: LocalizedError, Equatable {
 
 // MARK: - Client-side rules
 
+/// The rules for a photo: allowed types and sizes, and how it is made smaller.
 enum AvatarRules {
     /// Reject anything bigger than this before even decoding it.
     static let maxSourceBytes = 25 * 1024 * 1024
@@ -130,21 +134,25 @@ enum AvatarRules {
 
 // MARK: - Service
 
+/// What the app needs from an upload service, so tests can use a fake one.
 protocol MediaUploading: Sendable {
     /// Validates, shrinks and uploads an avatar. `progress` is called with 0…1 while the body is sent
     /// (from a background queue). Throws `MediaUploadError`.
     func uploadAvatar(_ imageData: Data, progress: @escaping @Sendable (Double) -> Void) async throws -> UploadedMedia
 }
 
+/// Uploads photos to Cloudinary.
 final class MediaUploadService: MediaUploading {
     private let config: CloudinaryConfig?
     private let session: URLSession
 
+    /// Uses the group's Cloudinary settings, unless a test gives others.
     init(config: CloudinaryConfig? = CloudinaryConfig.load(), session: URLSession = .shared) {
         self.config = config
         self.session = session
     }
 
+    /// Checks and shrinks the photo, uploads it, and returns its address.
     func uploadAvatar(_ imageData: Data, progress: @escaping @Sendable (Double) -> Void) async throws -> UploadedMedia {
         guard let config else { throw MediaUploadError.notConfigured }
 
@@ -205,6 +213,7 @@ final class MediaUploadService: MediaUploading {
 
     // MARK: Wire types
 
+    /// The parts of Cloudinary's answer that the app reads.
     private struct UploadResponse: Decodable {
         let secureURL: String
         let publicID: String
@@ -216,11 +225,13 @@ final class MediaUploadService: MediaUploading {
         }
     }
 
+    /// Cloudinary's answer when something went wrong.
     private struct ErrorEnvelope: Decodable {
         struct Inner: Decodable { let message: String }
         let error: Inner
     }
 
+    /// Reports how much of the photo has been sent, for the progress bar.
     private final class ProgressDelegate: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
         private let handler: @Sendable (Double) -> Void
         init(_ handler: @escaping @Sendable (Double) -> Void) { self.handler = handler }

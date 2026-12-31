@@ -4,6 +4,7 @@ import SwiftUI
 // OWNER: Sayed Hadi
 // The coach builds a routine from the exercise library. It appears in the member's Routines, marked "From your coach".
 
+/// The screen where a coach makes a workout plan.
 struct CoachPlanView: View {
     let memberID: String
 
@@ -69,6 +70,7 @@ struct CoachPlanView: View {
         if vm.savedName == nil && vm.hasEdits { showDiscard = true } else { router.pop() }
     }
 
+    /// The plan's name, exercises and note.
     @ViewBuilder
     private var form: some View {
         WTTextField(title: "Plan name", text: $vm.name, prompt: "Full body, week 1", error: vm.nameError)

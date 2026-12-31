@@ -24,6 +24,7 @@ import SwiftUI
 //     confirmation → Feedback Form (sent state).
 //   • Cancel button — Discards the unsent message → Member Progress.
 
+/// The screen where a coach or advisor writes feedback.
 struct FeedbackFormView: View {
     let memberID: String
     let context: StaffContext
@@ -37,6 +38,7 @@ struct FeedbackFormView: View {
     @State private var vm: FeedbackFormViewModel
     @State private var showDiscard = false
 
+    /// Starts an empty form for this member.
     init(memberID: String, context: StaffContext) {
         self.memberID = memberID
         self.context = context
@@ -70,6 +72,7 @@ struct FeedbackFormView: View {
 
     // MARK: Form
 
+    /// The category, subject and text.
     private var form: some View {
         WTScreen(title: "Feedback") {
             VStack(alignment: .leading, spacing: WTSpace.l) {
@@ -152,6 +155,7 @@ struct FeedbackFormView: View {
 
     // MARK: Sent state (Figma "Feedback Form (sent)")
 
+    /// Shown after the feedback is sent.
     private func sentState(_ message: FeedbackMessage) -> some View {
         WTScreen(title: "Feedback") {
             VStack(alignment: .leading, spacing: WTSpace.m) {

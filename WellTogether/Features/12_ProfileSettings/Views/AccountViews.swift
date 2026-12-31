@@ -3,6 +3,7 @@ import SwiftUI
 // Account, Change Email, Change Password, Delete Account — Account, Profile & Analytics (Sprint 4)
 // OWNER: Ali Hussain
 
+/// The screen with the account options.
 struct AccountView: View {
     @Environment(SessionStore.self) private var session
     @Environment(ProfileStore.self) private var profile
@@ -34,6 +35,7 @@ struct AccountView: View {
     }
 }
 
+/// The screen for changing the email.
 struct ChangeEmailView: View {
     @Environment(SessionStore.self) private var session
     @Environment(ProfileStore.self) private var profile
@@ -71,6 +73,7 @@ struct ChangeEmailView: View {
     }
 }
 
+/// The screen for changing the password.
 struct ChangePasswordView: View {
     @Environment(SessionStore.self) private var session
     @Environment(Router.self) private var router
@@ -108,6 +111,7 @@ struct ChangePasswordView: View {
     }
 }
 
+/// The screen for deleting the account.
 struct DeleteAccountView: View {
     @Environment(SessionStore.self) private var session
     @Environment(Router.self) private var router

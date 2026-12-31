@@ -16,6 +16,7 @@ import Observation
 // │ the fixed demo summaries below.                                          │
 // └──────────────────────────────────────────────────────────────────────────┘
 
+/// One member that a coach or advisor looks after.
 struct AssignedMember: Identifiable, Hashable {
     let id: String
     let name: String
@@ -25,6 +26,7 @@ struct AssignedMember: Identifiable, Hashable {
 /// Each member has only the stores that the role may read; the others stay nil.
 @Observable
 final class StaffLiveData {
+    /// The loaded data of one member. A coach has the training part and an advisor the other two.
     struct Record {
         var weeklyTarget = 3
         var workouts: WorkoutStore?        // coach
@@ -36,6 +38,7 @@ final class StaffLiveData {
     var records: [String: Record] = [:]
 }
 
+/// Knows which members belong to a coach or advisor.
 enum StaffRoster {
     /// nil in demo mode and for members.
     static var live: StaffLiveData?
@@ -43,6 +46,7 @@ enum StaffRoster {
     static let coachMemberIDs = [SocialStore.meID, "u-sara", "u-omar", "u-noor"]
     static let advisorMemberIDs = [SocialStore.meID, "u-sara", "u-omar", "u-layla"]
 
+    /// Online the list comes from Firestore. Demo mode uses fixed members.
     static func memberIDs(for context: StaffContext) -> [String] {
         if let live { return live.memberIDs }
         guard Persistence.usesDemoData else { return [] }
@@ -79,6 +83,7 @@ enum ReviewPeriod: Int, CaseIterable, Hashable {
 
 // MARK: - Coach: training only
 
+/// One workout in a coach's overview.
 struct TrainingSessionSummary: Identifiable, Hashable {
     let id: String
     let name: String
@@ -88,6 +93,7 @@ struct TrainingSessionSummary: Identifiable, Hashable {
     let volumeKg: Double
 }
 
+/// A member's training over the chosen period.
 struct TrainingSummary: Hashable {
     let weeklyTarget: Int
     let sessionsThisWeek: Int
@@ -99,6 +105,7 @@ struct TrainingSummary: Hashable {
     var weekText: String { "\(sessionsThisWeek) of \(weeklyTarget) sessions this week" }
 }
 
+/// The only way a coach's screen gets member data. It has no meals or check-ins.
 enum CoachDataAccess {
     /// Training data ONLY. There is deliberately no nutrition or wellness parameter.
     static func training(for memberID: String, period: ReviewPeriod,
@@ -132,6 +139,7 @@ enum CoachDataAccess {
 
 // MARK: - Advisor: nutrition + wellness only
 
+/// One check-in in an advisor's overview.
 struct CheckInSummary: Identifiable, Hashable {
     var id: Date { date }
     let date: Date
@@ -140,6 +148,7 @@ struct CheckInSummary: Identifiable, Hashable {
     let sleepHours: Double
 }
 
+/// A member's nutrition and wellness over the chosen period.
 struct NutritionWellnessSummary: Hashable {
     let averageCalories: Double?
     let calorieGoal: Double
@@ -154,12 +163,14 @@ struct NutritionWellnessSummary: Hashable {
     let recentCheckIns: [CheckInSummary]   // newest first
     let goalNames: [String]
 
+    /// The line shown under the member's name.
     var rowText: String {
         if checkedInToday { return "Check-in logged today" }
         return "Hydration \(hydrationDaysMet) of \(min(periodDays, 7)) days"
     }
 }
 
+/// The only way an advisor's screen gets member data. It has no workouts.
 enum AdvisorDataAccess {
     /// The member's daily targets, for the targets form.
     static func targets(for memberID: String, nutrition: NutritionStore) -> NutritionTargets {
@@ -225,6 +236,7 @@ enum AdvisorDataAccess {
 
 // MARK: - Demo summaries for the other assigned members
 
+/// One sample workout.
 struct DemoSession {
     let name: String
     let daysAgo: Int
@@ -233,11 +245,13 @@ struct DemoSession {
     let volume: Double
 }
 
+/// One member's sample training.
 struct DemoTraining {
     let target: Int
     let sessions: [DemoSession]
 }
 
+/// One sample check-in.
 struct DemoCheckIn {
     let daysAgo: Int
     let mood: String?
@@ -245,6 +259,7 @@ struct DemoCheckIn {
     let sleep: Double
 }
 
+/// One member's sample nutrition and wellness.
 struct DemoWellness {
     let averageCalories: Double?
     let calorieGoal: Double
@@ -254,6 +269,7 @@ struct DemoWellness {
     let checkIns: [DemoCheckIn]
 }
 
+/// Sample members for the staff screens in demo mode.
 enum StaffDemoData {
     static let training: [String: DemoTraining] = [
         "u-sara": DemoTraining(target: 4, sessions: [

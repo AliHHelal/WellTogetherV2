@@ -9,6 +9,7 @@ enum PlanSource: String, Codable, Hashable {
     case advisor
     case assistant
 
+    /// Tells the member who made the routine.
     var label: String {
         switch self {
         case .member: return "Created by you"

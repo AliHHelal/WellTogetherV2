@@ -128,6 +128,7 @@ struct CompactButton: View {
         .buttonStyle(.plain)
     }
 
+    /// The text colour for each button style.
     private var foreground: Color {
         switch style {
         case .filled: return WTColor.onAccent

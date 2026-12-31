@@ -17,6 +17,7 @@ import SwiftUI
 // Read-only: ModerationStore.audit has no edit or delete method, and this screen has no edit control.
 // Opened from User Management → View User Audit History, it shows only that account's entries.
 
+/// The screen with all decisions.
 struct ModerationHistoryView: View {
     /// Show only the decisions about this account (nil = everyone).
     var filterUserID: String? = nil
@@ -91,6 +92,7 @@ struct ModerationHistoryView: View {
 
 // MARK: - One audit entry (expands in place; no edit controls)
 
+/// One decision. Pressing it shows the details.
 private struct AuditEntryCard: View {
     let entry: AuditEntry
     let isExpanded: Bool
@@ -137,6 +139,7 @@ private struct AuditEntryCard: View {
         .accessibilityHint("Shows or hides the recorded reason")
     }
 
+    /// The person, the time and the admin in one line.
     private var summaryLine: String {
         var parts: [String] = []
         if let userID = entry.targetUserID { parts.append(store.name(of: userID)) }
@@ -145,6 +148,7 @@ private struct AuditEntryCard: View {
         return parts.joined(separator: " · ")
     }
 
+    /// One line with a label and a value.
     private func detail(_ label: String, _ value: String) -> some View {
         HStack(alignment: .firstTextBaseline) {
             Text(label).font(.subheadline).foregroundStyle(WTColor.textSecondary)
@@ -154,6 +158,7 @@ private struct AuditEntryCard: View {
         }
     }
 
+    /// The icon of the decision.
     private var symbol: String {
         if entry.action.hasPrefix("Removed") { return "trash" }
         if entry.action.hasPrefix("Dismissed") { return "xmark.circle" }
@@ -161,6 +166,7 @@ private struct AuditEntryCard: View {
         return "person.fill.xmark"
     }
 
+    /// The colour of the decision.
     private var tint: Color {
         if entry.action.hasPrefix("Dismissed") { return WTColor.textSecondary }
         if entry.action.hasPrefix("Warning") { return WTColor.orangeText }

@@ -6,6 +6,7 @@ import SwiftUI
 // A dated entry for water, previous-night sleep and a plain-language mood.
 // Saving updates the matching goal progress. State and validation live in `DailyCheckInViewModel`.
 
+/// The screen for today's water, sleep, mood and own goals.
 struct DailyCheckInView: View {
     @Environment(WellnessStore.self) private var wellness
     @Environment(SettingsStore.self) private var settings
@@ -74,11 +75,13 @@ struct DailyCheckInView: View {
         .task { vm.load(wellness: wellness, settings: settings) }
     }
 
+    /// The label of the water field, with the target when there is one.
     private func waterTitle(_ goal: WellnessGoal?) -> String {
         guard let goal else { return "Water consumed" }
         return "Water consumed (target \(settings.volumeText(goal.dailyTarget)))"
     }
 
+    /// The label of the sleep field, with the target when there is one.
     private func sleepTitle(_ goal: WellnessGoal?) -> String {
         guard let goal else { return "Sleep last night" }
         return "Sleep last night (target \(Format.number(goal.dailyTarget, decimals: 1)) hours)"

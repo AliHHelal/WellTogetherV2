@@ -5,6 +5,7 @@ import Observation
 // │ View models for Recommendations.  OWNER: Ali Hussain                     │
 // └──────────────────────────────────────────────────────────────────────────┘
 
+/// A short name for each fitness goal.
 extension FitnessGoal {
     /// Short labels used on the questionnaire chips ("Strength", "Fitness", "Active", "Wellbeing").
     var shortTitle: String {
@@ -25,6 +26,7 @@ final class PersonalizationViewModel {
     var draft: RecommendationPreferences
     private let original: RecommendationPreferences
 
+    /// Keeps a copy of the start values, to see if something changed.
     init(current: RecommendationPreferences) {
         self.draft = current
         self.original = current
@@ -35,6 +37,7 @@ final class PersonalizationViewModel {
     /// At least one piece of equipment, otherwise there is nothing to build a workout from.
     var isValid: Bool { !draft.equipment.isEmpty }
 
+    /// Adds the equipment, or removes it if it was already chosen.
     func toggle(_ equipment: Equipment) {
         if draft.equipment.contains(equipment) {
             draft.equipment.remove(equipment)
@@ -43,6 +46,7 @@ final class PersonalizationViewModel {
         }
     }
 
+    /// Adds the interest, or removes it if it was already chosen.
     func toggle(_ interest: WellnessInterest) {
         if draft.interests.contains(interest) {
             draft.interests.remove(interest)
@@ -51,6 +55,7 @@ final class PersonalizationViewModel {
         }
     }
 
+    /// Saves the preferences when the form is complete.
     @discardableResult
     func save(into store: RecommendationStore) -> Bool {
         guard isValid else { return false }

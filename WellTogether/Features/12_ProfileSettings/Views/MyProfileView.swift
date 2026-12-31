@@ -5,6 +5,7 @@ import SwiftUI
 //
 // The private member profile hub. Public identity is separated from personal tracking and settings.
 
+/// The first screen of the Profile tab.
 struct MyProfileView: View {
     @Environment(AppEnvironment.self) private var env
     @Environment(ProfileStore.self) private var profileStore

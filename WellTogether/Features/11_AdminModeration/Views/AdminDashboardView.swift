@@ -23,6 +23,7 @@ import SwiftUI
 // Shown by StaffRootView (no tab bar), so there is no back pill. Admin role only (`.adminOnly()`).
 // Every count comes from ModerationStore, the same data the queue uses.
 
+/// The admin's first screen.
 struct AdminDashboardView: View {
     @Environment(ModerationStore.self) private var store
     @Environment(SessionStore.self) private var session
@@ -67,6 +68,7 @@ struct AdminDashboardView: View {
 
     // MARK: Pieces
 
+    /// Reminds the admin what this area is for.
     private var workspaceHeader: some View {
         WTCard {
             HStack(spacing: 14) {
@@ -87,6 +89,7 @@ struct AdminDashboardView: View {
         .accessibilityElement(children: .combine)
     }
 
+    /// Open reports, reports resolved today and suspended users.
     private var queueCard: some View {
         VStack(alignment: .leading, spacing: WTSpace.s) {
             SectionLabel("Current queue")
@@ -101,6 +104,7 @@ struct AdminDashboardView: View {
         }
     }
 
+    /// The links to the other admin screens.
     private var navigationRows: some View {
         VStack(spacing: WTSpace.s) {
             NavRow(systemImage: "person.2.badge.gearshape.fill", tint: WTColor.blue, title: "User Management",
@@ -114,6 +118,7 @@ struct AdminDashboardView: View {
         }
     }
 
+    /// The three newest open reports.
     @ViewBuilder
     private var newestReports: some View {
         let newest = store.newestReports(3, status: .open)

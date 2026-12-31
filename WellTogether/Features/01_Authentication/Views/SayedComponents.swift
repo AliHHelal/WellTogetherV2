@@ -9,6 +9,7 @@ import SwiftUI
 
 /// The stack the signed-in user is currently looking at (read-only copy of the Router's own choice).
 extension Router {
+    /// The list of open screens for the part of the app now showing.
     func currentPath(for session: SessionStore) -> [Route] {
         switch session.phase {
         case .signedOut, .loading: return authPath
@@ -25,6 +26,7 @@ private struct BackPillIfPushed: ViewModifier {
     @Environment(Router.self) private var router
     @Environment(SessionStore.self) private var session
 
+    /// Adds the back pill only when this screen was opened from another one.
     func body(content: Content) -> some View {
         if router.currentPath(for: session).contains(route) {
             content.wtBackPill(title)

@@ -22,6 +22,7 @@ struct PersonAvatar: View {
         }
     }
 
+    /// Shown when there is no photo: the chosen symbol, or the initials.
     private var placeholder: some View {
         let tint = PersonTint.color(for: member.id)
         let initials = member.displayName.split(separator: " ").prefix(2).compactMap { $0.first }.map(String.init).joined()

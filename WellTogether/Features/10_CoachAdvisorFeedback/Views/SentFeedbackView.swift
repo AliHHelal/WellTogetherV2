@@ -4,6 +4,7 @@ import SwiftUI
 // OWNER: Sayed Hadi
 // The staff member's own message with the member's replies. Another role's messages are never shown.
 
+/// The screen where staff read a message they sent and its replies.
 struct SentFeedbackView: View {
     let feedbackID: String
     let context: StaffContext
@@ -13,6 +14,7 @@ struct SentFeedbackView: View {
     @Environment(SocialStore.self) private var social
     @Environment(ProfileStore.self) private var profile
 
+    /// The message, but only if this role sent it to a member it looks after.
     private var message: FeedbackMessage? {
         guard let message = feedback.message(id: feedbackID), message.senderRole == context.role,
               StaffRoster.isAssigned(message.memberID, to: context) else { return nil }

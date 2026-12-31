@@ -8,9 +8,11 @@ import SwiftUI
 // │ any moderation data.                                                     │
 // └──────────────────────────────────────────────────────────────────────────┘
 
+/// Protects a screen: only an admin can see it.
 private struct AdminOnlyModifier: ViewModifier {
     @Environment(SessionStore.self) private var session
 
+    /// Shows the screen, or a message for everyone else.
     func body(content: Content) -> some View {
         if session.role == .admin {
             content
@@ -20,6 +22,7 @@ private struct AdminOnlyModifier: ViewModifier {
     }
 }
 
+/// Lets a screen use the protection in one line.
 extension View {
     /// Shows this screen to admins only.
     func adminOnly() -> some View {
@@ -27,6 +30,7 @@ extension View {
     }
 }
 
+/// Shown when someone who is not an admin opens an admin screen.
 struct AdminAccessDeniedView: View {
     @Environment(Router.self) private var router
 

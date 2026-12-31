@@ -22,6 +22,7 @@ final class NutritionWellnessCloudSync: FeatureSync {
     private let goals: SyncedCollection<WellnessGoal>
     private let checkIns: SyncedCollection<DailyCheckIn>
 
+    /// Connects each list with the member's own collection in Firestore.
     init(env: AppEnvironment, context: CloudContext) {
         self.env = env
         self.context = context
@@ -33,6 +34,7 @@ final class NutritionWellnessCloudSync: FeatureSync {
         checkIns = SyncedCollection(context.mine("checkIns"), context: context)
     }
 
+    /// Loads the member's data, then sends every later change to Firestore.
     func start() {
         guard context.role == .member else { return }
         meals.start { [weak self] in self?.env.nutrition.apply(entries: Array($0.values)) }
@@ -55,6 +57,7 @@ final class NutritionWellnessCloudSync: FeatureSync {
         }
     }
 
+    /// Stops listening for changes.
     func stop() {
         meals.stop()
         foods.stop()
@@ -68,6 +71,7 @@ final class NutritionWellnessCloudSync: FeatureSync {
         try await context.deletesForMine(["meals", "foods", "goals", "checkIns"])
     }
 
+    /// Sends the foods, the diary, the saved list and the targets.
     private func pushNutrition() {
         let store = env.nutrition
         // Foods first: a diary entry must never point at a food that is not there yet.
@@ -81,6 +85,7 @@ final class NutritionWellnessCloudSync: FeatureSync {
 
     // MARK: Foods <-> records
 
+    /// Turns the three food lists into documents that remember their order.
     static func records(from foods: NutritionStore.CustomFoods) -> [FoodRecord] {
         // New foods go to the front of `foods`, so count from the back: older foods keep their number.
         foods.foods.reversed().enumerated().map { FoodRecord(food: $1, state: .mine, position: $0) }
@@ -88,6 +93,7 @@ final class NutritionWellnessCloudSync: FeatureSync {
             + (foods.online ?? []).enumerated().map { FoodRecord(food: $1, state: .online, position: $0) }
     }
 
+    /// Turns the documents back into the three food lists, in the same order.
     static func customFoods(from records: [String: FoodRecord]) -> NutritionStore.CustomFoods {
         let sorted = records.values.sorted { $0.position < $1.position }
         func list(_ state: FoodRecord.State) -> [Food] { sorted.filter { $0.state == state }.map(\.food) }

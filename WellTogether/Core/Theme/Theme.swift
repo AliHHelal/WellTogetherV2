@@ -3,7 +3,9 @@ import UIKit
 
 // MARK: - Colour helpers
 
+/// Makes a UIKit colour from a hex number.
 extension UIColor {
+    /// Splits the hex number into its red, green and blue parts.
     convenience init(hex: UInt32, alpha: CGFloat = 1) {
         self.init(
             red: CGFloat((hex >> 16) & 0xFF) / 255,
@@ -14,6 +16,7 @@ extension UIColor {
     }
 }
 
+/// Makes SwiftUI colours, including one that changes between light and dark mode.
 extension Color {
     init(hex: UInt32, alpha: Double = 1) {
         self.init(UIColor(hex: hex, alpha: CGFloat(alpha)))
@@ -35,6 +38,7 @@ extension Color {
 //  • Volt lime is for progress, streaks and achievements. NEVER for buttons.
 //  • Blue = wellness, Violet = coach / advisor / AI.
 
+/// Every colour the app uses. Screens never write a colour themselves.
 enum WTColor {
     static let background    = Color(light: 0xF2F3F5, dark: 0x15171C)   // Charcoal
     static let surface1      = Color(light: 0xFFFFFF, dark: 0x1E2128)
@@ -60,6 +64,7 @@ enum WTColor {
 
 // MARK: - Spacing & radii
 
+/// The standard gaps between items.
 enum WTSpace {
     static let xs: CGFloat = 4
     static let s: CGFloat = 8
@@ -68,6 +73,7 @@ enum WTSpace {
     static let xl: CGFloat = 32
 }
 
+/// The standard corner sizes.
 enum WTRadius {
     static let card: CGFloat = 22
     static let control: CGFloat = 16
@@ -80,6 +86,7 @@ enum WTRadius {
 // the condensed width so no font files are needed. To use Barlow Condensed instead,
 // add the font files and swap `.font(...)` in `wtTitle()`.
 
+/// The text styles used on every screen.
 extension View {
     /// Big uppercase screen title.
     func wtTitle() -> some View {
@@ -111,6 +118,7 @@ extension View {
 
 // MARK: - Background
 
+/// The background behind every screen.
 struct WTBackground: View {
     @Environment(\.colorScheme) private var scheme
 

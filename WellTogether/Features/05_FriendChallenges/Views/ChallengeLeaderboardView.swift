@@ -18,6 +18,7 @@ import SwiftUI
 //
 // Only accepted participants are ranked (ChallengeStore.ranking). Pending invitations never appear here.
 
+/// The leaderboard screen.
 struct ChallengeLeaderboardView: View {
     let challengeID: String
 
@@ -67,6 +68,7 @@ struct ChallengeLeaderboardView: View {
         .wtBackPill("Challenge Details")
     }
 
+    /// Today's date, the day of the challenge and the number of participants.
     private func snapshotCard(_ challenge: Challenge, count: Int) -> some View {
         WTCard {
             HStack(spacing: 14) {
@@ -82,6 +84,7 @@ struct ChallengeLeaderboardView: View {
         .accessibilityElement(children: .combine)
     }
 
+    /// Opens the person's profile.
     private func open(_ memberID: String) {
         if memberID == ChallengeStore.meID {
             router.push(.shared(.myProfile))

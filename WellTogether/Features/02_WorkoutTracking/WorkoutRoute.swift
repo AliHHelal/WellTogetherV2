@@ -14,6 +14,7 @@ enum WorkoutRoute: FeatureRoute {
     case routineEditor(routineID: String?)
     case activityLog
 
+    /// Opens the right screen for each route.
     @ViewBuilder var destination: some View {
         switch self {
         case .dashboard: WorkoutDashboardView()
@@ -29,6 +30,7 @@ enum WorkoutRoute: FeatureRoute {
         }
     }
 
+    /// Example routes for the developer menu.
     static var samples: [WorkoutRoute] {
         [
             .dashboard,

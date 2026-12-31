@@ -6,6 +6,7 @@ import SwiftUI
 // Illustrative recommendations based on saved preferences — NOT a medical assessment.
 // This is the proposed advanced feature; AI content is illustrative and non-medical.
 
+/// The screen with all suggestions.
 struct RecommendationsDashboardView: View {
     @Environment(RecommendationStore.self) private var recommendations
     @Environment(WorkoutStore.self) private var workouts
@@ -92,6 +93,7 @@ struct RecommendationsDashboardView: View {
         .wtBackPill("Home Dashboard")
     }
 
+    /// The line under the suggestion's title.
     private func subtitle(for suggestion: Recommendation) -> String {
         if suggestion.kind == .workout, let minutes = suggestion.minutes {
             return "\(minutes) min · \(suggestion.exerciseIDs.count) exercises"

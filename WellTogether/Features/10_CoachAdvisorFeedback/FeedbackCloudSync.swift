@@ -12,13 +12,16 @@ import Foundation
 // │  The security rules enforce the same split.                              │
 // └──────────────────────────────────────────────────────────────────────────┘
 
+/// Keeps the feedback the same for staff and members, and loads what staff may see.
 final class FeedbackCloudSync: FeatureSync {
+    /// One reply the way it is saved in Firestore.
     struct ReplyDocument: Codable {
         var text: String
         var name: String
         var date: Date
     }
 
+    /// One feedback message the way it is saved in Firestore.
     struct FeedbackDocument: Codable {
         var staffID: String
         var memberID: String
@@ -36,6 +39,7 @@ final class FeedbackCloudSync: FeatureSync {
         var staffReplies: [String: ReplyDocument]
     }
 
+    /// Which staff member looks after which member.
     struct AssignmentDocument: Codable {
         var staffUid: String
         var memberUid: String
@@ -54,11 +58,13 @@ final class FeedbackCloudSync: FeatureSync {
     private var documents: [String: FeedbackDocument] = [:]
     private var assignmentIDs: [String] = []
 
+    /// Nothing is loaded until start() is called.
     init(env: AppEnvironment, context: CloudContext) {
         self.env = env
         self.context = context
     }
 
+    /// Loads the messages and the assignments. Admins do not use this feature.
     func start() {
         guard context.role != .admin else { return }
 
@@ -85,6 +91,7 @@ final class FeedbackCloudSync: FeatureSync {
         env.feedback.onCloud = { [weak self] in self?.send($0) }
     }
 
+    /// Stops listening for changes.
     func stop() {
         listeners.forEach { $0.stop() }
         memberListeners.values.joined().forEach { $0.stop() }
@@ -97,6 +104,7 @@ final class FeedbackCloudSync: FeatureSync {
 
     // MARK: Messages
 
+    /// Turns the documents into the messages and replies on screen.
     private func show(_ found: [(id: String, value: FeedbackDocument)]) {
         documents = Dictionary(found.map { ($0.id, $0.value) }, uniquingKeysWith: { _, last in last })
         var messages: [FeedbackMessage] = []
@@ -106,6 +114,7 @@ final class FeedbackCloudSync: FeatureSync {
                 id: id, senderName: document.senderName, senderRole: document.senderRole, category: document.category,
                 subject: document.subject, body: document.body, date: document.date,
                 isRead: document.memberReadAt != nil, memberID: context.local(document.memberID)))
+            /// Adds the replies of one side of the conversation.
             func add(_ thread: [String: ReplyDocument], isFromMember: Bool, readAt: Date?) {
                 replies += thread.map { replyID, reply in
                     FeedbackReply(id: replyID, feedbackID: id, isFromMember: isFromMember, senderName: reply.name,
@@ -118,6 +127,7 @@ final class FeedbackCloudSync: FeatureSync {
         env.feedback.apply(messages: messages, replies: replies)
     }
 
+    /// Sends one change to Firestore and notifies the other person.
     private func send(_ change: FeedbackChange) {
         let myName = context.displayName
         switch change {
@@ -165,6 +175,7 @@ final class FeedbackCloudSync: FeatureSync {
 
     // MARK: The members' data (staff only)
 
+    /// Starts listening to newly assigned members and stops for removed ones.
     private func watchMembers(_ ids: [String]) {
         guard let live else { return }
         for (id, listeners) in memberListeners where !ids.contains(id) {
@@ -183,6 +194,7 @@ final class FeedbackCloudSync: FeatureSync {
         context.watch(CloudQuery(path: "users/\(memberID)/\(path)", limit: 1_000), as: type, required: false, onChange: onChange)
     }
 
+    /// A coach loads only training data.
     private func watchTraining(of id: String, in live: StaffLiveData) -> [CloudListener] {
         let workouts = WorkoutStore()
         live.records[id] = StaffLiveData.Record(workouts: workouts)
@@ -194,6 +206,7 @@ final class FeedbackCloudSync: FeatureSync {
         ]
     }
 
+    /// An advisor loads only nutrition and wellness data.
     private func watchNutrition(of id: String, in live: StaffLiveData) -> [CloudListener] {
         let nutrition = NutritionStore()
         let wellness = WellnessStore()
@@ -215,6 +228,7 @@ final class FeedbackCloudSync: FeatureSync {
 
     // MARK: Deleting the account
 
+    /// Everything to remove when the member deletes the account.
     func writesToDeleteEverything() async throws -> [CloudWrite] {
         guard isMember else { return [] }
         return documents.keys.sorted().map { .delete("feedback/\($0)") } + assignmentIDs.map { .delete("assignments/\($0)") }

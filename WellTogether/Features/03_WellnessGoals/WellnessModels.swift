@@ -4,6 +4,7 @@ import SwiftUI
 // │ Wellness Goals — data models.  OWNER: Amjad Hussain (Feature 3)          │
 // └──────────────────────────────────────────────────────────────────────────┘
 
+/// The kinds of goal.
 enum GoalCategory: String, Codable, CaseIterable, Identifiable, Hashable {
     case water = "Water"
     case sleep = "Sleep"
@@ -13,6 +14,7 @@ enum GoalCategory: String, Codable, CaseIterable, Identifiable, Hashable {
 
     var id: String { rawValue }
 
+    /// The icon of each kind.
     var symbol: String {
         switch self {
         case .water: return "drop.fill"
@@ -23,6 +25,7 @@ enum GoalCategory: String, Codable, CaseIterable, Identifiable, Hashable {
         }
     }
 
+    /// The colour of each kind.
     var tint: Color {
         switch self {
         case .water, .sleep: return WTColor.blue
@@ -35,6 +38,7 @@ enum GoalCategory: String, Codable, CaseIterable, Identifiable, Hashable {
     /// Water is stored in ml, sleep in hours. The others use whatever unit the member typed.
     var hasFixedUnit: Bool { self == .water || self == .sleep }
 
+    /// The unit filled in when this kind is chosen.
     var defaultUnit: String {
         switch self {
         case .water: return "ml"
@@ -45,6 +49,7 @@ enum GoalCategory: String, Codable, CaseIterable, Identifiable, Hashable {
         }
     }
 
+    /// The target filled in when this kind is chosen.
     var defaultTarget: Double {
         switch self {
         case .water: return 2000
@@ -56,6 +61,7 @@ enum GoalCategory: String, Codable, CaseIterable, Identifiable, Hashable {
     }
 }
 
+/// One goal with its daily target.
 struct WellnessGoal: Identifiable, Codable, Hashable {
     var id: String = UUID().uuidString
     var name: String
@@ -75,6 +81,7 @@ struct WellnessGoal: Identifiable, Codable, Hashable {
 
     var isPaused: Bool { pausedSince != nil }
 
+    /// True when the goal was paused on this day, so the day does not count as missed.
     func wasPaused(on day: Date) -> Bool {
         let day = day.startOfDay
         if let pausedSince, day >= pausedSince.startOfDay { return true }
@@ -88,6 +95,7 @@ enum Mood: String, Codable, CaseIterable, Identifiable, Hashable {
 
     var id: String { rawValue }
 
+    /// The mood's name.
     var title: String {
         switch self {
         case .great: return "Great"
@@ -98,6 +106,7 @@ enum Mood: String, Codable, CaseIterable, Identifiable, Hashable {
         }
     }
 
+    /// The mood's face.
     var emoji: String {
         switch self {
         case .great: return "😄"

@@ -22,6 +22,7 @@ import SwiftUI
 // MVVM: UserManagementViewModel holds the filters and the suspend form; ModerationStore applies the
 // suspension and writes the audit entry. Only member accounts can be suspended.
 
+/// The screen with all accounts.
 struct UserManagementView: View {
     /// Opens with this account searched (from Report Details → View Reported User).
     var focusUserID: String? = nil
@@ -79,6 +80,7 @@ struct UserManagementView: View {
 
 // MARK: - Account card
 
+/// One account with its status and button.
 private struct AccountCard: View {
     let account: ManagedAccount
     let viewModel: UserManagementViewModel
@@ -155,6 +157,7 @@ private struct AccountCard: View {
 
 // MARK: - Suspend confirmation (duration + reason + confirm)
 
+/// The window for suspending an account.
 private struct SuspendDialog: View {
     let account: ManagedAccount
     let viewModel: UserManagementViewModel
@@ -214,6 +217,7 @@ private struct SuspendDialog: View {
 
 // MARK: - Lift suspension dialog
 
+/// The window for ending a suspension early.
 private struct LiftSuspensionDialog: View {
     let account: ManagedAccount
     let viewModel: UserManagementViewModel

@@ -6,6 +6,7 @@ import SwiftUI
 // Daily wellness targets with measurable progress and an entry to the daily check-in.
 // Water, sleep and mood are separate categories, not medical scores.
 
+/// The screen with all goals.
 struct GoalsDashboardView: View {
     @Environment(WellnessStore.self) private var wellness
     @Environment(SettingsStore.self) private var settings
@@ -55,6 +56,7 @@ struct GoalsDashboardView: View {
 
     // MARK: Pieces
 
+    /// How many of today's goals are complete.
     private var summaryCard: some View {
         let total = wellness.activeTargetCount
         let done = wellness.completedTodayCount
@@ -73,6 +75,7 @@ struct GoalsDashboardView: View {
         .accessibilityElement(children: .combine)
     }
 
+    /// The latest mood from the check-in.
     private var moodCard: some View {
         WTCard {
             HStack(spacing: 12) {
@@ -99,6 +102,7 @@ struct GoalsDashboardView: View {
 
 // MARK: - One goal card (Water / Sleep / custom)
 
+/// One goal with today's progress.
 private struct GoalSummaryCard: View {
     let goal: WellnessGoal
     @Environment(WellnessStore.self) private var wellness

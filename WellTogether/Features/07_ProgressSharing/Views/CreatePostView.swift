@@ -25,6 +25,7 @@ import SwiftUI
 //   • Cancel button — Returns without publishing; confirms discard if edited →
 //     Social Feed / Group Feed / Challenge Results.
 
+/// The screen for a new post.
 struct CreatePostView: View {
     let draft: PostDraft
 
@@ -38,6 +39,7 @@ struct CreatePostView: View {
     @State private var vm: CreatePostViewModel
     @State private var showDiscard = false
 
+    /// Starts the form with the given draft.
     init(draft: PostDraft) {
         self.draft = draft
         _vm = State(initialValue: CreatePostViewModel(draft: draft))
@@ -111,6 +113,7 @@ struct CreatePostView: View {
 
     // MARK: Sections
 
+    /// Choosing who can see the post. Fixed when it was opened from a group.
     @ViewBuilder
     private var audienceSection: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -141,6 +144,7 @@ struct CreatePostView: View {
         }
     }
 
+    /// Explains who will see the post.
     private var audienceHint: String {
         switch vm.draft.audience {
         case .friends: return "Only your friends see this post."
@@ -149,6 +153,7 @@ struct CreatePostView: View {
         }
     }
 
+    /// The groups I am in.
     @ViewBuilder
     private var groupPicker: some View {
         let joined = community.groups.filter { community.isMember($0.id) }
@@ -193,6 +198,7 @@ struct CreatePostView: View {
         }
     }
 
+    /// Choosing a saved workout to attach.
     private var workoutSection: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("Attached workout").wtSectionLabel()
@@ -223,6 +229,7 @@ struct CreatePostView: View {
 
     // MARK: Actions
 
+    /// Shares the post, checks the badges and closes the screen.
     private func publish() {
         guard let post = vm.publish(social: social, workouts: workouts) else { return }
         if post.groupID != nil {
@@ -233,6 +240,7 @@ struct CreatePostView: View {
         router.pop()
     }
 
+    /// Asks first when something was already written.
     private func cancel() {
         if vm.hasEdits {
             withAnimation(.easeOut(duration: 0.15)) { showDiscard = true }

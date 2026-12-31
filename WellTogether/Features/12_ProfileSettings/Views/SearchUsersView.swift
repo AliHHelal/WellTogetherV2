@@ -5,9 +5,11 @@ import SwiftUI
 //
 // Find public member identities and request friendship. Only public profile information is searchable.
 
+/// The filters above the list.
 private enum PeopleFilter: Hashable, CaseIterable {
     case all, notConnected, friends
 
+    /// The text on the filter.
     var label: String {
         switch self {
         case .all: return "All"
@@ -17,6 +19,7 @@ private enum PeopleFilter: Hashable, CaseIterable {
     }
 }
 
+/// The screen for finding people.
 struct SearchUsersView: View {
     @Environment(SocialStore.self) private var social
     @Environment(Router.self) private var router
@@ -82,6 +85,7 @@ struct SearchUsersView: View {
     }
 }
 
+/// One person with the friend button.
 private struct PersonCard: View {
     let member: Member
     @Environment(SocialStore.self) private var social

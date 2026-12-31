@@ -13,6 +13,7 @@ enum DataSource: String {
     case firestore
 }
 
+/// Decides where the app keeps its data: Firebase or sample data on the device.
 enum BackendConfig {
 
     /// `GoogleService-Info.plist` is git-ignored. A fresh clone without it still builds and runs in demo mode.
@@ -23,6 +24,7 @@ enum BackendConfig {
     /// Set the `WT_DATA_SOURCE=demo` environment variable in the Xcode scheme to see the sample data anyway.
     private static let defaultDataSource: DataSource = .firestore
 
+    /// Demo mode when the Firebase file is missing. Otherwise a debug setting can override the default.
     static var dataSource: DataSource {
         guard hasFirebaseConfig else { return .demo }
         let requested = ProcessInfo.processInfo.environment["WT_DATA_SOURCE"].flatMap(DataSource.init(rawValue:))

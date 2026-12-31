@@ -34,6 +34,7 @@ struct Member: Identifiable, Codable, Hashable {
     var isPrivate = false
 }
 
+/// How two members are connected.
 enum FriendStatus: Hashable {
     case none
     case friends
@@ -41,6 +42,7 @@ enum FriendStatus: Hashable {
     case requestReceived    // they sent me one
 }
 
+/// One friend request, sent or received.
 struct FriendRequest: Identifiable, Codable, Hashable {
     enum Direction: String, Codable, Hashable { case incoming, outgoing }
 
@@ -50,6 +52,7 @@ struct FriendRequest: Identifiable, Codable, Hashable {
     var date: Date = Date()
 }
 
+/// Who can see a post.
 enum PostAudience: String, Codable, CaseIterable, Identifiable, Hashable {
     case friends = "Friends"
     case group = "Group"
@@ -72,6 +75,7 @@ struct PostDraft: Hashable {
     var challengeID: String? = nil
 }
 
+/// One comment under a post.
 struct PostComment: Identifiable, Codable, Hashable {
     var id: String = UUID().uuidString
     var authorID: String
@@ -90,6 +94,7 @@ struct SharedWorkout: Codable, Hashable {
     var volumeKg: Double
 }
 
+/// One post with its likes and comments.
 struct Post: Identifiable, Codable, Hashable {
     var id: String = UUID().uuidString
     var authorID: String
@@ -114,6 +119,7 @@ struct Post: Identifiable, Codable, Hashable {
     var isGroupPost: Bool { audience == .group || groupID != nil }
 }
 
+/// Every way a post or comment can be refused.
 enum SocialError: Error, Equatable, LocalizedError {
     case emptyText
     case textTooLong(limit: Int)
@@ -122,6 +128,7 @@ enum SocialError: Error, Equatable, LocalizedError {
     case notAllowed
     case offensive
 
+    /// The message shown to the user for each case.
     var errorDescription: String? {
         switch self {
         case .emptyText: return "Write something before posting."
@@ -142,6 +149,7 @@ enum SocialChange {
     case savedComment(PostComment, on: Post), deletedComment(PostComment, on: Post)
 }
 
+/// Keeps the friends, requests, posts and comments.
 @Observable
 final class SocialStore {
     /// The signed-in member (same id as `CommunityStore.meID` and `ChallengeStore.meID`).
@@ -161,6 +169,7 @@ final class SocialStore {
 
     private static let key = "social.v1"
 
+    /// What is saved on the device.
     private struct Snapshot: Codable {
         var friendIDs: Set<String>
         var requests: [FriendRequest]
@@ -168,6 +177,7 @@ final class SocialStore {
         var extraComments: [String: [PostComment]]
     }
 
+    /// Online the lists start empty and Firestore fills them. Demo mode uses sample data.
     init() {
         directory = Persistence.usesDemoData ? SocialSeed.members : []
         if !Persistence.usesDemoData {
@@ -219,6 +229,7 @@ final class SocialStore {
     var incomingRequests: [FriendRequest] { requests.filter { $0.direction == .incoming } }
     var outgoingRequests: [FriendRequest] { requests.filter { $0.direction == .outgoing } }
 
+    /// How this person is connected to me.
     func status(for memberID: String) -> FriendStatus {
         if friendIDs.contains(memberID) { return .friends }
         if requests.contains(where: { $0.memberID == memberID && $0.direction == .outgoing }) { return .requestSent }
@@ -238,12 +249,14 @@ final class SocialStore {
         onCloud?(.requested(memberID))
     }
 
+    /// Takes back a request I sent.
     func cancelRequest(to memberID: String) {
         requests.removeAll { $0.memberID == memberID && $0.direction == .outgoing }
         persist()
         onCloud?(.cancelledRequest(to: memberID))
     }
 
+    /// Accepts a request. Both people are now friends.
     func accept(requestID: String) {
         guard let request = requests.first(where: { $0.id == requestID && $0.direction == .incoming }) else { return }
         friendIDs.insert(request.memberID)
@@ -260,6 +273,7 @@ final class SocialStore {
         onCloud?(.declined(request.memberID))
     }
 
+    /// Ends the friendship.
     func removeFriend(_ memberID: String) {
         guard friendIDs.remove(memberID) != nil else { return }
         persist()
@@ -308,6 +322,7 @@ final class SocialStore {
         (post.comments + (extraComments[post.id] ?? [])).sorted { $0.date < $1.date }
     }
 
+    /// The privacy rule: public posts for everyone, friends' posts for friends only.
     private func canSee(_ post: Post, viewerID: String) -> Bool {
         if post.authorID == viewerID { return true }
         switch post.audience {
@@ -430,6 +445,7 @@ final class SocialStore {
         if let deleted, let post = post(id: postID) { onCloud?(.deletedComment(deleted, on: post)) }
     }
 
+    /// Changes the comments of a post, wherever they are kept.
     private func changeComments(on postID: String, _ change: (inout [PostComment]) -> Void) {
         if let index = posts.firstIndex(where: { $0.id == postID }) { change(&posts[index].comments) }
         if var extra = extraComments[postID] {
@@ -471,6 +487,7 @@ final class SocialStore {
 
     // MARK: Saving
 
+    /// Saves on the device.
     private func persist() {
         Persistence.save(Snapshot(friendIDs: friendIDs, requests: requests, posts: posts, extraComments: extraComments),
                          key: Self.key)
@@ -479,6 +496,7 @@ final class SocialStore {
 
 // MARK: - Seed data
 
+/// Sample people and posts for demo mode.
 enum SocialSeed {
     static let members: [Member] = [
         Member(id: "u-omar", displayName: "Omar Ali", bio: "Runner and weekend cyclist.", avatarSymbol: "figure.run"),
@@ -507,6 +525,7 @@ enum SocialSeed {
         URL(string: "https://raw.githubusercontent.com/yuhonas/free-exercise-db/main/exercises/\(name)/0.jpg")
     }
 
+    /// The sample posts.
     static func posts() -> [Post] {
         let now = Date()
         func hoursAgo(_ h: Double) -> Date { now.addingTimeInterval(-h * 3600) }
