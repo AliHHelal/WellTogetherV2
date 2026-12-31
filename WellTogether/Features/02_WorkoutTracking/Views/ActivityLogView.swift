@@ -4,6 +4,7 @@ import SwiftUI
 // OWNER: Amjad Hussain
 // The member types these in. The app does not read a step counter, and the screen says so.
 
+/// The screen for logging steps and active minutes.
 struct ActivityLogView: View {
     @Environment(ActivityStore.self) private var activity
     @Environment(AppEnvironment.self) private var env

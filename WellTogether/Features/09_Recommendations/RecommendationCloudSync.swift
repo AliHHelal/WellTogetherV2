@@ -6,11 +6,13 @@ final class RecommendationCloudSync: FeatureSync {
     private let env: AppEnvironment
     private let preferences: SyncedDocument<RecommendationPreferences>
 
+    /// Connects the preferences with the member's document in Firestore.
     init(env: AppEnvironment, context: CloudContext) {
         self.env = env
         preferences = SyncedDocument(context.mine("preferences/recommendations"), context: context)
     }
 
+    /// Loads the saved preferences, then sends every later change.
     func start() {
         // Nothing saved yet: start from the onboarding answers.
         env.recommendations.apply(RecommendationStore.starting(from: env.profile.profile))

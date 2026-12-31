@@ -5,6 +5,7 @@ import Charts
 // OWNER: Ali Hussain
 // One measure at a time, one bar per 7 days. Every number is also listed under the chart.
 
+/// The Weekly Trends screen.
 struct TrendsView: View {
     @Environment(AppEnvironment.self) private var env
     @State private var metric: TrendMetric = .workouts
@@ -40,6 +41,7 @@ struct TrendsView: View {
         .wtBackPill("Analytics")
     }
 
+    /// The value of the selected week, or of the newest one.
     private func header(_ trend: WeeklyTrend) -> some View {
         let selected = trend.weeks.first { $0.label == selectedLabel }
         return VStack(alignment: .leading, spacing: 2) {
@@ -51,6 +53,7 @@ struct TrendsView: View {
         }
     }
 
+    /// The bar chart with the target line. Pressing a bar selects its week.
     private func chart(_ trend: WeeklyTrend) -> some View {
         let labels = trend.weeks.map(\.label)
         // Skip labels when there are many weeks, counting back so the newest week always has one.
@@ -92,6 +95,7 @@ struct TrendsView: View {
         .accessibilityLabel("\(metric.rawValue) for the last \(weekCount) weeks. The numbers are listed below.")
     }
 
+    /// The same numbers as text, for people who cannot read the chart.
     private func numbers(_ trend: WeeklyTrend) -> some View {
         VStack(alignment: .leading, spacing: WTSpace.s) {
             SectionLabel("Numbers")

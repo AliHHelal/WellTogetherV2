@@ -2,6 +2,7 @@ import Foundation
 
 // MARK: - Roles
 
+/// The four kinds of user.
 enum UserRole: String, Codable, CaseIterable, Identifiable, Hashable {
     case member
     case fitnessCoach
@@ -10,6 +11,7 @@ enum UserRole: String, Codable, CaseIterable, Identifiable, Hashable {
 
     var id: String { rawValue }
 
+    /// The role's name as shown on screen.
     var title: String {
         switch self {
         case .member: return "Member"
@@ -29,6 +31,7 @@ enum StaffContext: String, Codable, Hashable {
 
 // MARK: - Profile enums (set in onboarding, edited in Edit Profile, used by Recommendations)
 
+/// The main goal a member chooses after signing up.
 enum FitnessGoal: String, Codable, CaseIterable, Identifiable, Hashable {
     case buildStrength = "Build strength"
     case improveFitness = "Improve fitness"
@@ -39,6 +42,7 @@ enum FitnessGoal: String, Codable, CaseIterable, Identifiable, Hashable {
     var title: String { rawValue }
 }
 
+/// How experienced the member is. Levels can be compared with each other.
 enum ExperienceLevel: String, Codable, CaseIterable, Identifiable, Hashable, Comparable {
     case beginner = "Beginner"
     case intermediate = "Intermediate"
@@ -47,6 +51,7 @@ enum ExperienceLevel: String, Codable, CaseIterable, Identifiable, Hashable, Com
     var id: String { rawValue }
     var title: String { rawValue }
 
+    /// Used to compare two levels.
     private var order: Int {
         switch self {
         case .beginner: return 0
@@ -58,6 +63,7 @@ enum ExperienceLevel: String, Codable, CaseIterable, Identifiable, Hashable, Com
     static func < (lhs: ExperienceLevel, rhs: ExperienceLevel) -> Bool { lhs.order < rhs.order }
 }
 
+/// What the member wants to improve besides training.
 enum WellnessPriority: String, Codable, CaseIterable, Identifiable, Hashable {
     case hydration = "Hydration"
     case sleep = "Sleep"
@@ -98,6 +104,7 @@ struct UserProfile: Codable, Equatable, Identifiable {
 
 // MARK: - Notifications (Feature 12 owns the store; every feature can post one)
 
+/// The kinds of notification the app can show.
 enum NotificationKind: String, Codable, CaseIterable, Hashable {
     case trainingFeedback
     case friendRequest
@@ -111,6 +118,7 @@ enum NotificationKind: String, Codable, CaseIterable, Hashable {
     /// The outcome of a report the member sent, a warning, or a lifted suspension.
     case accountNotice
 
+    /// The icon for each kind of notification.
     var symbol: String {
         switch self {
         case .trainingFeedback: return "text.bubble.fill"
@@ -125,6 +133,7 @@ enum NotificationKind: String, Codable, CaseIterable, Hashable {
     }
 }
 
+/// One notification in the Notification Centre.
 struct AppNotification: Identifiable, Codable, Hashable {
     var id: String = UUID().uuidString
     var kind: NotificationKind

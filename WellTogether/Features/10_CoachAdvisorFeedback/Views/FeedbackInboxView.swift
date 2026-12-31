@@ -19,6 +19,7 @@ import SwiftUI
 //   • Your support team — Shows the scope of each assigned support role.
 //   • Return Home button — Returns to the member dashboard → Home Dashboard.
 
+/// The screen with the feedback a member received.
 struct FeedbackInboxView: View {
     @Environment(FeedbackStore.self) private var feedback
     @Environment(Router.self) private var router
@@ -59,6 +60,7 @@ struct FeedbackInboxView: View {
         .memberOnly()
     }
 
+    /// One message. A dot shows that it is new.
     private func row(_ message: FeedbackMessage) -> some View {
         Button {
             router.push(.feedback(.details(feedbackID: message.id)))
@@ -105,6 +107,7 @@ struct FeedbackInboxView: View {
         .accessibilityLabel("\(message.isRead ? "" : "Unread. ")\(message.roleLabel) \(message.senderName): \(message.subject). \(message.date.relativeText)")
     }
 
+    /// The member's coach and advisor.
     private var supportTeam: some View {
         WTCard {
             VStack(alignment: .leading, spacing: 12) {
@@ -121,6 +124,7 @@ struct FeedbackInboxView: View {
         }
     }
 
+    /// One person of the support team.
     private func teamRow(name: String, role: String, scope: String) -> some View {
         HStack(spacing: 12) {
             PersonAvatar(member: Member(id: "staff-" + role, displayName: name, bio: ""), size: 40)

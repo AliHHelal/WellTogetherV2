@@ -22,6 +22,7 @@ import SwiftUI
 // otherwise "Invite More Friends" for a challenge that already exists.
 // MVVM: selection + search live in InviteFriendsViewModel; only accepted friends (SocialStore.friends) are listed.
 
+/// The screen for inviting friends.
 struct InviteFriendsView: View {
     let challengeID: String?
 
@@ -121,6 +122,7 @@ struct InviteFriendsView: View {
 
     // MARK: Draft summary
 
+    /// A last look at the new challenge before it is created.
     @ViewBuilder
     private var summaryCard: some View {
         if let draft = store.draft, isDraftMode {
@@ -151,6 +153,7 @@ struct InviteFriendsView: View {
         }
     }
 
+    /// One line with a label and a value.
     private func summaryLine(_ label: String, _ value: String) -> some View {
         HStack(alignment: .firstTextBaseline) {
             Text(label).font(.subheadline).foregroundStyle(WTColor.textSecondary)

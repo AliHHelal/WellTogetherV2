@@ -21,6 +21,7 @@ import SwiftUI
 //   • Role-based access note — Explains that coach, advisor and admin access
 //     is assigned and that new public accounts are always members.
 
+/// The first screen for someone who is not signed in.
 struct WelcomeView: View {
     @Environment(Router.self) private var router
 
@@ -68,6 +69,7 @@ struct WelcomeView: View {
         .wtBackPillIfPushed("Back", route: .auth(.welcome))
     }
 
+    /// One card that explains a benefit of the app.
     private func valueStatement(symbol: String, tint: Color, title: String, text: String) -> some View {
         WTCard {
             HStack(alignment: .top, spacing: 14) {

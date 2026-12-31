@@ -5,6 +5,7 @@ import FirebaseFirestore
 final class FirestoreDatabase: CloudDatabase {
     private var store: Firestore { Firestore.firestore() }
 
+    /// Sends all changes as one group: either all are saved or none.
     func commit(_ writes: [CloudWrite], completion: @escaping (Error?) -> Void) {
         let batch = store.batch()
         for write in writes {
@@ -39,6 +40,7 @@ final class FirestoreDatabase: CloudDatabase {
         return Listener(registration)
     }
 
+    /// Reads the data once, either one document or a list.
     func fetch(_ query: CloudQuery, completion: @escaping (Result<[CloudDocument], Error>) -> Void) {
         if query.isDocument {
             store.document(query.path).getDocument { snapshot, error in
@@ -53,6 +55,7 @@ final class FirestoreDatabase: CloudDatabase {
         }
     }
 
+    /// Builds the Firestore query with its conditions.
     private func reference(_ query: CloudQuery) -> Query {
         var result: Query = store.collection(query.path)
         for filter in query.filters {
@@ -66,11 +69,13 @@ final class FirestoreDatabase: CloudDatabase {
 
     // MARK: Values
 
+    /// Turns a Firestore document into the app's own type.
     private static func document(_ snapshot: DocumentSnapshot) -> CloudDocument? {
         guard let fields = snapshot.data(with: .estimate) else { return nil }
         return CloudDocument(id: snapshot.documentID, data: fields.mapValues(incoming))
     }
 
+    /// Changes Firestore dates into Swift dates, also inside lists and maps.
     private static func incoming(_ value: Any) -> Any {
         if let timestamp = value as? Timestamp { return timestamp.dateValue() }
         if let list = value as? [Any] { return list.map(incoming) }
@@ -78,6 +83,7 @@ final class FirestoreDatabase: CloudDatabase {
         return value
     }
 
+    /// Changes the app's special values, such as the server's time, into Firestore's own.
     private static func outgoing(_ fields: [String: Any]) -> [String: Any] {
         fields.mapValues { value in
             guard let special = value as? CloudValue else { return value }
@@ -90,6 +96,7 @@ final class FirestoreDatabase: CloudDatabase {
         }
     }
 
+    /// Keeps the Firestore listener, so that it can be stopped later.
     private final class Listener: CloudListener {
         private let registration: ListenerRegistration
         init(_ registration: ListenerRegistration) { self.registration = registration }

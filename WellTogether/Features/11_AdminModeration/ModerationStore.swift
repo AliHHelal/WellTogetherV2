@@ -19,6 +19,7 @@ import Observation
 // │ and ModerationCloudSync shows what the database has.                     │
 // └──────────────────────────────────────────────────────────────────────────┘
 
+/// One report about a post, comment or member.
 struct Report: Identifiable, Codable, Hashable {
     enum Priority: String, Codable, Hashable { case high = "High", normal = "Normal" }
     enum Status: String, Codable, Hashable { case open = "Open", resolved = "Resolved" }
@@ -41,6 +42,7 @@ struct Report: Identifiable, Codable, Hashable {
     var resolution: String? = nil
 }
 
+/// One decision in the history. It cannot be changed later.
 struct AuditEntry: Identifiable, Codable, Hashable {
     var id: String
     var reportID: String?
@@ -63,6 +65,7 @@ enum ModerationAction: String, Codable, CaseIterable, Identifiable, Hashable {
 
     var id: String { rawValue }
 
+    /// The name of the choice.
     func title(contentType: String) -> String {
         switch self {
         case .removePost: return "Remove \(contentType.lowercased())"
@@ -72,6 +75,7 @@ enum ModerationAction: String, Codable, CaseIterable, Identifiable, Hashable {
         }
     }
 
+    /// How the decision is written in the history.
     func auditLabel(contentType: String) -> String {
         switch self {
         case .removePost: return "Removed \(contentType.lowercased())"
@@ -81,6 +85,7 @@ enum ModerationAction: String, Codable, CaseIterable, Identifiable, Hashable {
         }
     }
 
+    /// Explains what the choice will do.
     func explanation(contentType: String) -> String {
         switch self {
         case .removePost: return "Hides this \(contentType.lowercased()) from members. The account is not suspended."
@@ -90,6 +95,7 @@ enum ModerationAction: String, Codable, CaseIterable, Identifiable, Hashable {
         }
     }
 
+    /// The icon of the choice.
     var symbol: String {
         switch self {
         case .removePost: return "trash"
@@ -102,6 +108,7 @@ enum ModerationAction: String, Codable, CaseIterable, Identifiable, Hashable {
     var isDestructive: Bool { self == .removePost || self == .suspendAccount }
 }
 
+/// How long a suspension can last.
 enum SuspensionDuration: Int, Codable, CaseIterable, Identifiable, Hashable {
     case oneDay = 1
     case sevenDays = 7
@@ -124,6 +131,7 @@ struct ManagedAccount: Identifiable, Codable, Hashable {
     var isSuspended: Bool { (suspendedUntil ?? .distantPast) > Date() }
 }
 
+/// The report number as shown on screen.
 extension Report {
     /// "REP-001"
     var displayID: String {
@@ -140,6 +148,7 @@ enum ModerationChange {
     case lifted(userID: String, AuditEntry)
 }
 
+/// Keeps the reports, the decisions and the accounts.
 @Observable
 final class ModerationStore {
     /// Saved with every decision. Online it is the signed-in admin's name.
@@ -157,6 +166,7 @@ final class ModerationStore {
 
     private static let key = "moderation.v1"
 
+    /// What is saved on the device.
     private struct Snapshot: Codable {
         var reports: [Report]
         var audit: [AuditEntry]
@@ -164,6 +174,7 @@ final class ModerationStore {
         var removed: Set<String>
     }
 
+    /// Online the lists start empty and Firestore fills them. Demo mode uses sample reports.
     init() {
         guard Persistence.usesDemoData else {
             reports = []
@@ -283,6 +294,7 @@ final class ModerationStore {
 
     // MARK: Decisions (every one needs a reason and writes an audit entry)
 
+    /// True when the reason is long enough and not too long.
     static func isReasonValid(_ reason: String) -> Bool {
         let trimmed = reason.trimmingCharacters(in: .whitespacesAndNewlines)
         return trimmed.count >= minReasonLength && trimmed.count <= maxReasonLength
@@ -347,6 +359,7 @@ final class ModerationStore {
 
     // MARK: Private
 
+    /// Suspends the account from now until the end date.
     private func applySuspension(to userID: String, duration: SuspensionDuration) {
         guard let index = accounts.firstIndex(where: { $0.id == userID }) else { return }
         accounts[index].suspendedUntil = Calendar.current.date(byAdding: .day, value: duration.days, to: Date())
@@ -362,11 +375,13 @@ final class ModerationStore {
         return entry
     }
 
+    /// The next free number for a report.
     private func nextReportNumber() -> Int {
         let numbers = reports.compactMap { $0.id.split(separator: "-").last.flatMap { Int($0) } }
         return (numbers.max() ?? 0) + 1
     }
 
+    /// Saves on the device.
     private func persist() {
         Persistence.save(Snapshot(reports: reports, audit: audit, accounts: accounts, removed: removedPostIDs),
                          key: Self.key)
@@ -375,7 +390,9 @@ final class ModerationStore {
 
 // MARK: - Seed data
 
+/// Sample reports, decisions and accounts for demo mode.
 enum ModerationSeed {
+    /// The sample reports.
     static func reports() -> [Report] {
         let now = Date()
         return [
@@ -410,6 +427,7 @@ enum ModerationSeed {
         ]
     }
 
+    /// The sample decisions.
     static func audit() -> [AuditEntry] {
         let now = Date()
         return [
@@ -425,6 +443,7 @@ enum ModerationSeed {
         ]
     }
 
+    /// The sample accounts.
     static func accounts() -> [ManagedAccount] {
         let now = Date()
         let members: [(String, String, Int)] = [

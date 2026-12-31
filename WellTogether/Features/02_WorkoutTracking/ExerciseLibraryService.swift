@@ -13,12 +13,15 @@ protocol ExerciseSearching: Sendable {
     func search(_ text: String, muscleGroup: MuscleGroup?) async throws -> [Exercise]
 }
 
+/// Searches wger.de, a free online exercise database.
 struct WgerExerciseService: ExerciseSearching {
+    /// Finds exercises by name, muscle group or both.
     func search(_ text: String, muscleGroup: MuscleGroup?) async throws -> [Exercise] {
         guard let url = Self.url(text: text, muscleGroup: muscleGroup) else { throw OnlineSearchError.unavailable }
         return Self.exercises(from: try await OnlineRequest.get(WgerPage.self, from: url))
     }
 
+    /// Builds the search address. It asks for English exercises only.
     static func url(text: String, muscleGroup: MuscleGroup?) -> URL? {
         var parts = URLComponents(string: "https://wger.de/api/v2/exerciseinfo/")
         var items = [URLQueryItem(name: "limit", value: "40"), URLQueryItem(name: "language__code", value: "en")]
@@ -55,10 +58,12 @@ struct WgerPage: Decodable, Sendable {
     let results: [WgerExercise]
 }
 
+/// One exercise the way wger sends it.
 struct WgerExercise: Decodable, Sendable {
     struct Named: Decodable, Sendable { let id: Int }
     struct License: Decodable, Sendable { let short_name: String? }
     struct Translation: Decodable, Sendable { let language: Int; let name: String; let description: String? }
+    /// One picture of the exercise.
     struct Picture: Decodable, Sendable {
         struct Sizes: Decodable, Sendable { let medium: String? }
         let image: String
@@ -75,6 +80,7 @@ struct WgerExercise: Decodable, Sendable {
     let images: [Picture]
     let translations: [Translation]
 
+    /// Turns it into the app's own Exercise. nil when the name or the steps are missing.
     var exercise: Exercise? {
         guard let english = translations.first(where: { $0.language == 2 }) else { return nil }
         let name = english.name.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -88,6 +94,7 @@ struct WgerExercise: Decodable, Sendable {
                         credit: credit(pictureAuthor: picture?.license_author))
     }
 
+    /// Changes wger's category number into the app's muscle group.
     private var muscleGroup: MuscleGroup {
         switch category.id {
         case 11: return .chest
@@ -100,6 +107,7 @@ struct WgerExercise: Decodable, Sendable {
         }
     }
 
+    /// Changes wger's equipment numbers into the app's equipment.
     private var mainEquipment: Equipment {
         let ids = Set(equipment.map(\.id))
         if !ids.isDisjoint(with: [1, 2]) { return .barbell }
@@ -109,6 +117,7 @@ struct WgerExercise: Decodable, Sendable {
         return ids.contains(12) ? .machines : .bodyweight
     }
 
+    /// Names the authors and the licence, which the Creative Commons licence asks for.
     private func credit(pictureAuthor: String?) -> String {
         let authors = [license_author, pictureAuthor]
             .compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }
@@ -121,6 +130,7 @@ struct WgerExercise: Decodable, Sendable {
 
 /// wger's instructions are small pieces of HTML.
 enum HTMLText {
+    /// Turns wger's HTML text into a list of plain steps.
     static func steps(from html: String) -> [String] {
         var text = html.replacingOccurrences(of: "(?i)</(li|p|div|h[1-6])>|<br ?/?>", with: "\n", options: .regularExpression)
         text = text.replacingOccurrences(of: "<[^>]+>", with: "", options: .regularExpression)

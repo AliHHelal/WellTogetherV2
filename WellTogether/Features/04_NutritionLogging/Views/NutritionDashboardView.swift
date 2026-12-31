@@ -17,6 +17,7 @@ import SwiftUI
 //   • View Meal Diary button — Opens today's meal breakdown → Meal Diary.
 //   • View Nutrition History link — Opens past daily logs → Nutrition History.
 
+/// The first screen of the Nutrition tab.
 struct NutritionDashboardView: View {
     @Environment(NutritionStore.self) private var nutrition
     @Environment(Router.self) private var router
@@ -71,6 +72,7 @@ struct NutritionDashboardView: View {
     }
 }
 
+/// One macro with its progress bar.
 private struct MacroRow: View {
     let label: String
     let current: Double

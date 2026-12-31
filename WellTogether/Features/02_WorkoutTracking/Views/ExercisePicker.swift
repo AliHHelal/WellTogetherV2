@@ -4,6 +4,7 @@ import SwiftUI
 // OWNERS: Sayed Hadi (coach plan), Amjad Hussain (routines)
 // The built-in exercises and the Online Exercise Library, with the same search as the member's library.
 
+/// The sheet for choosing one or more exercises.
 struct ExercisePicker: View {
     let onAdd: ([Exercise]) -> Void
 
@@ -48,6 +49,7 @@ struct ExercisePicker: View {
         }
     }
 
+    /// The online results, or a message that explains why there are none.
     @ViewBuilder
     private var onlineSection: some View {
         VStack(alignment: .leading, spacing: WTSpace.s) {
@@ -75,6 +77,7 @@ struct ExercisePicker: View {
         }
     }
 
+    /// One exercise with a check box.
     private func row(_ exercise: Exercise) -> some View {
         let isSelected = vm.selectedIDs.contains(exercise.id)
         return Button { vm.toggle(exercise.id) } label: {

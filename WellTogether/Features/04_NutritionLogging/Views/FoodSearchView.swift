@@ -13,6 +13,7 @@ import SwiftUI
 //   • Recent foods list — Shows previously logged items for quick entry.
 //   • Food rows — Opens the selected food to set portion and meal → Add Food.
 
+/// The screen for finding a food.
 struct FoodSearchView: View {
     @Environment(NutritionStore.self) private var nutrition
     @Environment(Router.self) private var router
@@ -50,6 +51,7 @@ struct FoodSearchView: View {
         .wtBackPill("Nutrition")
     }
 
+    /// One food with its serving, macros and calories.
     private func row(_ food: Food) -> some View {
         NavRow(
             systemImage: nutrition.isSaved(food.id) ? "star.fill" : "fork.knife",
@@ -62,6 +64,7 @@ struct FoodSearchView: View {
         }
     }
 
+    /// The online results, or a message that explains why there are none.
     @ViewBuilder
     private var onlineSection: some View {
         VStack(alignment: .leading, spacing: WTSpace.s) {

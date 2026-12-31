@@ -132,6 +132,7 @@ struct AvatarView: View {
         .frame(width: size, height: size)
     }
 
+    /// Shown when there is no photo: the chosen symbol, or the person's initials.
     @ViewBuilder
     private var placeholder: some View {
         if let symbol {
@@ -148,6 +149,7 @@ struct AvatarView: View {
     /// "AM" — used by screens that show the same initials outside the avatar circle.
     var initialsText: String { initials }
 
+    /// The first letters of the first two names, for example "LK".
     private var initials: String {
         let parts = name.split(separator: " ").prefix(2)
         let letters = parts.compactMap { $0.first }.map { String($0) }.joined()
@@ -178,6 +180,7 @@ struct InlineMessage: View {
         .overlay(RoundedRectangle(cornerRadius: WTRadius.control, style: .continuous).strokeBorder(color.opacity(0.35), lineWidth: 1))
     }
 
+    /// The colour for each kind of message.
     private var color: Color {
         switch kind {
         case .info: return WTColor.blue
@@ -187,6 +190,7 @@ struct InlineMessage: View {
         }
     }
 
+    /// The icon for each kind of message, so the meaning does not depend on colour alone.
     private var symbol: String {
         switch kind {
         case .info: return "info.circle.fill"
@@ -197,6 +201,7 @@ struct InlineMessage: View {
     }
 }
 
+/// Shown in place of an empty list, with a short explanation.
 struct EmptyStateView: View {
     let systemImage: String
     let title: String

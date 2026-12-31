@@ -13,6 +13,7 @@ enum SocialRoute: FeatureRoute {
     case editPost(postID: String)
     case blockedMembers
 
+    /// Opens the right screen for each route.
     @ViewBuilder var destination: some View {
         switch self {
         case .feed(let filterAuthorID): SocialFeedView(filterAuthorID: filterAuthorID)
@@ -26,6 +27,7 @@ enum SocialRoute: FeatureRoute {
         }
     }
 
+    /// Example routes for the developer menu.
     static var samples: [SocialRoute] {
         [
             .feed(filterAuthorID: nil),

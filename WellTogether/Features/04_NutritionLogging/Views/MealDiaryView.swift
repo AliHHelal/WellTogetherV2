@@ -16,6 +16,7 @@ import SwiftUI
 //   • Delete action — Removes the entry after confirmation.
 //   • Add Food / History — Quick routes to Food Search and Nutrition History.
 
+/// The screen with one day's meals.
 struct MealDiaryView: View {
     @Environment(NutritionStore.self) private var nutrition
     @Environment(Router.self) private var router

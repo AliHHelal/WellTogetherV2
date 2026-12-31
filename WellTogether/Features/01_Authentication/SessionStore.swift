@@ -55,15 +55,18 @@ struct OnboardingDraft: Equatable {
     var experience: ExperienceLevel? = nil
 }
 
+/// The result of trying to create an account.
 enum RegistrationResult: Equatable {
     case created
     case emailTaken
     case invalidInput
 }
 
+/// Knows who is signed in and which part of the app to show.
 @Observable
 final class SessionStore {
 
+    /// Where the user is now: loading, signed out, or inside the app with a role.
     enum Phase: Equatable {
         case signedOut
         /// Online only: signed in, and the first data is on its way.
@@ -104,6 +107,7 @@ final class SessionStore {
     /// Only the email is saved. The role is looked up again at launch, so editing saved data can't raise it.
     private static let signedInKey = "auth.signedInEmail"
 
+    /// Online, Firebase decides if the user is signed in. In demo mode the last session is restored.
     init() {
         registeredMembers = Persistence.load([RegisteredMember].self, key: Self.accountsKey) ?? []
         if Persistence.isOnline {
@@ -115,6 +119,7 @@ final class SessionStore {
         }
     }
 
+    /// The role of the signed-in user, or nil.
     var role: UserRole? {
         if case .ready(let role) = phase { return role }
         return nil
@@ -156,6 +161,7 @@ final class SessionStore {
         return registeredMembers.first { $0.email == key }
     }
 
+    /// True when a demo account or a saved account already uses this email.
     func isEmailTaken(_ email: String) -> Bool {
         let key = Self.normalise(email)
         return DemoAccount.find(email: key) != nil || registeredMembers.contains { $0.email == key }
@@ -243,6 +249,7 @@ final class SessionStore {
         phase = .ready(.member)
     }
 
+    /// Signs out and returns to the Welcome screen.
     func signOut() {
         if Persistence.isOnline { signOutOnline() }
         staffName = nil
@@ -257,11 +264,13 @@ final class SessionStore {
     /// True for accounts made with Sign Up. The shared demo accounts can't be changed or deleted.
     var canManageAccount: Bool { Persistence.isOnline || ownAccountIndex != nil }
 
+    /// Where the signed-in account is in the saved list. Demo mode only.
     private var ownAccountIndex: Int? {
         guard let currentEmail else { return nil }
         return registeredMembers.firstIndex { $0.email == currentEmail }
     }
 
+    /// Finds the account and checks its password.
     private func verifiedAccountIndex(password: String) throws -> Int {
         guard let index = ownAccountIndex else { throw AccountError.notAvailable }
         let member = registeredMembers[index]
@@ -269,6 +278,7 @@ final class SessionStore {
         return index
     }
 
+    /// Changes the email in demo mode, after checking the password and the new address.
     func changeEmail(to newEmail: String, password: String) throws {
         let index = try verifiedAccountIndex(password: password)
         let key = Self.normalise(newEmail)
@@ -281,6 +291,7 @@ final class SessionStore {
         Persistence.save(key, key: Self.signedInKey)
     }
 
+    /// Changes the password in demo mode. A new salt is made each time.
     func changePassword(current: String, new: String) throws {
         let index = try verifiedAccountIndex(password: current)
         if let problem = AuthValidation.passwordProblem(new, email: registeredMembers[index].email) {
@@ -313,16 +324,19 @@ final class SessionStore {
         email.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
     }
 
+    /// Turns a password into a hash, so the real password is never saved.
     private static func hash(_ password: String, salt: String) -> String {
         let digest = SHA256.hash(data: Data((salt + password).utf8))
         return digest.map { String(format: "%02x", $0) }.joined()
     }
 }
 
+/// Every way an account change can fail.
 enum AccountError: LocalizedError, Equatable {
     case notAvailable, wrongPassword, invalidEmail, sameEmail, emailTaken, samePassword
     case weakPassword(String)
 
+    /// The message shown to the user for each failure.
     var errorDescription: String? {
         switch self {
         case .notAvailable: return "Demo accounts can't be changed. Sign up for your own account first."
@@ -358,6 +372,7 @@ enum AuthValidation {
         return nil
     }
 
+    /// A simple check of the email's shape: name@site.com.
     static func isValidEmail(_ email: String) -> Bool {
         let trimmed = email.trimmingCharacters(in: .whitespacesAndNewlines)
         return trimmed.range(of: #"^[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}$"#, options: .regularExpression) != nil

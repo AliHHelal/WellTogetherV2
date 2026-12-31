@@ -4,6 +4,7 @@ import SwiftUI
 // OWNER: Hussain Ibrahim
 // Running challenges the member can join: open to everyone, or shared by a friend.
 
+/// The screen for finding a challenge to join.
 struct FindChallengesView: View {
     @Environment(ChallengeStore.self) private var store
     @Environment(SocialStore.self) private var social
@@ -11,6 +12,7 @@ struct FindChallengesView: View {
     @Environment(Router.self) private var router
     @State private var search = ""
 
+    /// Challenges I can join that match the search. Blocked hosts are left out.
     private var results: [Challenge] {
         let query = search.trimmingCharacters(in: .whitespaces)
         return store.joinableChallenges(friendIDs: Set(social.friends.map(\.id))).filter { challenge in

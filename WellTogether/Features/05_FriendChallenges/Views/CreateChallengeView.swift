@@ -21,6 +21,7 @@ import SwiftUI
 //
 // MVVM: form state + validation live in CreateChallengeViewModel; the draft is kept in ChallengeStore.
 
+/// The screen for creating or editing a challenge.
 struct CreateChallengeView: View {
     /// nil = a new challenge. Otherwise the host edits this one.
     var challengeID: String? = nil

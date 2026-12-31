@@ -23,12 +23,14 @@ import SwiftUI
 //   • Friends & requests link — Opens friends; requests are linked from that
 //     screen → Friends List.
 
+/// The filters above the posts.
 private enum FeedFilter: String, CaseIterable, Hashable {
     case all = "All"
     case friends = "Friends"
     case groups = "Groups"
 }
 
+/// The first screen of the Social tab.
 struct SocialFeedView: View {
     var filterAuthorID: String? = nil
 
@@ -54,6 +56,7 @@ struct SocialFeedView: View {
 
     // MARK: Main feed (Social tab)
 
+    /// The filters, the links and the posts.
     private var mainFeed: some View {
         let posts = visiblePosts()
 
@@ -90,6 +93,7 @@ struct SocialFeedView: View {
         }
     }
 
+    /// The number of waiting requests, or else the number of friends.
     private var friendsSubtitle: String {
         let pending = social.incomingRequests.filter { !blocks.isBlocked($0.memberID) }.count
         if pending > 0 { return pending == 1 ? "1 request" : "\(pending) requests" }
@@ -97,6 +101,7 @@ struct SocialFeedView: View {
         return count == 1 ? "1 friend" : "\(count) friends"
     }
 
+    /// The posts of the chosen filter, without removed ones and blocked people.
     private func visiblePosts() -> [Post] {
         let all = social.feed(isHidden: moderation.isRemoved).filter { !blocks.isBlocked($0.authorID) }
         switch filter {
@@ -130,6 +135,7 @@ struct SocialFeedView: View {
 
     // MARK: One member's shared posts ("View Shared Posts")
 
+    /// The posts of one person only.
     private func authorFeed(_ authorID: String) -> some View {
         let names = SocialNames(social: social, profile: profile)
         let posts = blocks.isBlocked(authorID) ? [] : social.feed(filterAuthorID: authorID, isHidden: moderation.isRemoved)

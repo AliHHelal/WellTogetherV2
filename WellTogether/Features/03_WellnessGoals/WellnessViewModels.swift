@@ -14,6 +14,7 @@ import Observation
 
 // MARK: - Create Goal
 
+/// The form for a new goal.
 @MainActor
 @Observable
 final class CreateGoalViewModel {
@@ -25,6 +26,7 @@ final class CreateGoalViewModel {
     var reminderEnabled = false
     private(set) var showErrors = false
 
+    /// Changes the kind and fills in its usual target and unit.
     func setCategory(_ new: GoalCategory) {
         guard new != category else { return }
         category = new
@@ -35,22 +37,26 @@ final class CreateGoalViewModel {
     /// Water and sleep already exist as default goals. Their targets are edited on Goal Progress.
     var categoryAlreadyExists: Bool { category.hasFixedUnit }
 
+    /// The message under the name field.
     var nameError: String? {
         guard showErrors else { return nil }
         return name.trimmingCharacters(in: .whitespaces).isEmpty ? "Give your goal a name." : nil
     }
 
+    /// The message under the target field.
     var targetError: String? {
         guard showErrors else { return nil }
         guard let value = Format.parse(targetText), value > 0 else { return "Enter a number greater than 0." }
         return value > 100_000 ? "That target looks too large." : nil
     }
 
+    /// The message under the unit field.
     var unitError: String? {
         guard showErrors else { return nil }
         return unit.trimmingCharacters(in: .whitespaces).isEmpty ? "Add a unit, for example minutes." : nil
     }
 
+    /// True when the goal can be saved.
     var isValid: Bool {
         guard !categoryAlreadyExists else { return false }
         guard !name.trimmingCharacters(in: .whitespaces).isEmpty else { return false }
@@ -77,6 +83,7 @@ final class CreateGoalViewModel {
 
 // MARK: - Daily check-in
 
+/// The daily check-in form.
 @MainActor
 @Observable
 final class DailyCheckInViewModel {
@@ -119,29 +126,34 @@ final class DailyCheckInViewModel {
 
     // MARK: Validation
 
+    /// Reads a number. An empty field counts as 0.
     private func parsed(_ text: String) -> Double? {
         let trimmed = text.trimmingCharacters(in: .whitespaces)
         return trimmed.isEmpty ? 0 : Format.parse(trimmed)
     }
 
+    /// The message under the water field.
     func waterError(settings: SettingsStore) -> String? {
         guard showErrors else { return nil }
         guard let value = parsed(waterText), value >= 0 else { return "Enter a number, or leave it empty." }
         return settings.volumeUnit.toML(value) > 10_000 ? "That is more than 10 litres. Please check it." : nil
     }
 
+    /// The message under the sleep field.
     var sleepError: String? {
         guard showErrors else { return nil }
         guard let value = parsed(sleepText), value >= 0 else { return "Enter a number of hours." }
         return value > 24 ? "Sleep can't be more than 24 hours." : nil
     }
 
+    /// The message under the field of an own goal.
     func customError(for goalID: String) -> String? {
         guard showErrors else { return nil }
         guard let value = parsed(customTexts[goalID] ?? ""), value >= 0 else { return "Enter a number, or leave it empty." }
         return nil
     }
 
+    /// True when every field can be saved.
     private func isValid(settings: SettingsStore) -> Bool {
         guard let water = parsed(waterText), water >= 0, settings.volumeUnit.toML(water) <= 10_000 else { return false }
         guard let sleep = parsed(sleepText), sleep >= 0, sleep <= 24 else { return false }
@@ -175,6 +187,7 @@ final class DailyCheckInViewModel {
 
 // MARK: - Goal progress (period + edit state)
 
+/// The edit form on the goal screen.
 @MainActor
 @Observable
 final class GoalProgressViewModel {
@@ -184,6 +197,7 @@ final class GoalProgressViewModel {
     var reminderEnabled = false
     private(set) var showErrors = false
 
+    /// Fills the form with the goal's current values.
     func beginEdit(goal: WellnessGoal, settings: SettingsStore) {
         let value = goal.category == .water ? settings.volumeValue(goal.dailyTarget) : goal.dailyTarget
         let decimals = goal.category == .water ? settings.volumeUnit.decimals : 1
@@ -193,11 +207,13 @@ final class GoalProgressViewModel {
         isEditing = true
     }
 
+    /// Closes the form without saving.
     func cancelEdit() {
         isEditing = false
         showErrors = false
     }
 
+    /// The message under the target field.
     var targetError: String? {
         guard showErrors else { return nil }
         guard let value = Format.parse(targetText), value > 0 else { return "Enter a number greater than 0." }

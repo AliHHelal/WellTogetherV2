@@ -9,11 +9,13 @@ import SwiftUI
 // │ the screen is opened from the Developer menu.                            │
 // └──────────────────────────────────────────────────────────────────────────┘
 
+/// Protects a screen: only the given role can see it.
 private struct RoleGate: ViewModifier {
     let allowed: UserRole
     let message: String
     @Environment(SessionStore.self) private var session
 
+    /// Shows the screen, or a message for everyone else.
     func body(content: Content) -> some View {
         if session.role == allowed {
             content
@@ -23,6 +25,7 @@ private struct RoleGate: ViewModifier {
     }
 }
 
+/// Lets a screen use the protection in one line.
 extension View {
     /// Shows this screen only to the staff role that owns `context`.
     func staffOnly(_ context: StaffContext) -> some View {
@@ -39,6 +42,7 @@ extension View {
     }
 }
 
+/// Shown when someone without the right role opens a staff screen.
 struct StaffAccessDeniedView: View {
     let message: String
     @Environment(Router.self) private var router

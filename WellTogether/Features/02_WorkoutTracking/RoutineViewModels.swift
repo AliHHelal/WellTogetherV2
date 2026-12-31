@@ -1,6 +1,7 @@
 import Foundation
 import Observation
 
+/// One set as short text.
 extension WorkoutSet {
     /// "12 kg × 10" or "15 reps" for bodyweight.
     func shortText(settings: SettingsStore) -> String {
@@ -8,6 +9,7 @@ extension WorkoutSet {
     }
 }
 
+/// Makes a routine from a workout the member already did.
 extension WorkoutRoutine {
     /// Builds a routine from a saved session: the number of completed sets and the last completed set of each exercise.
     init(session: WorkoutSession) {
@@ -35,6 +37,7 @@ final class RoutineEditorViewModel {
     private var loaded = false
     private var changedList = false
 
+    /// Fills the form when an existing routine is edited. Runs only once.
     func load(routineID: String?, plans: PlanStore, unit: WeightUnit) {
         guard !loaded else { return }
         loaded = true
@@ -51,6 +54,7 @@ final class RoutineEditorViewModel {
         changedList || name != (original?.name ?? "") || note != (original?.note ?? "")
     }
 
+    /// Adds an exercise. Bodyweight exercises start at 0 kg and the others at 10 kg.
     func add(_ exercise: Exercise, unit: WeightUnit) {
         let item = RoutineExercise(exerciseID: exercise.id, loadKg: exercise.equipment == .bodyweight ? 0 : 10)
         items.append(item)
@@ -58,6 +62,7 @@ final class RoutineEditorViewModel {
         changedList = true
     }
 
+    /// Removes an exercise from the routine.
     func remove(id: String) {
         items.removeAll { $0.id == id }
         loadTexts[id] = nil
@@ -66,12 +71,14 @@ final class RoutineEditorViewModel {
 
     func setSets(_ value: Int, id: String) { update(id) { $0.sets = value } }
     func setReps(_ value: Int, id: String) { update(id) { $0.reps = value } }
+    /// Keeps the weight exactly as it is typed.
     func setLoadText(_ text: String, id: String) {
         guard loadTexts[id] != text else { return }
         loadTexts[id] = text
         changedList = true
     }
 
+    /// Changes one exercise in the list.
     private func update(_ id: String, _ change: (inout RoutineExercise) -> Void) {
         guard let index = items.firstIndex(where: { $0.id == id }) else { return }
         change(&items[index])
@@ -82,6 +89,7 @@ final class RoutineEditorViewModel {
 
     private var trimmedName: String { name.trimmingCharacters(in: .whitespacesAndNewlines) }
 
+    /// The message under the name field.
     var nameError: String? {
         guard showErrors else { return nil }
         if trimmedName.isEmpty { return "Give your routine a name." }
@@ -92,11 +100,13 @@ final class RoutineEditorViewModel {
         showErrors && items.isEmpty ? "Add at least one exercise." : nil
     }
 
+    /// The message under a weight field.
     func loadError(id: String) -> String? {
         guard showErrors else { return nil }
         return parsedLoad(id) == nil ? "Enter 0 or more." : nil
     }
 
+    /// Reads the weight. nil when it is not a number from 0 to 1,000.
     private func parsedLoad(_ id: String) -> Double? {
         guard let value = Format.parse(loadTexts[id] ?? ""), value >= 0, value <= 1_000 else { return nil }
         return value
@@ -130,12 +140,14 @@ final class EditWorkoutViewModel {
     /// Fields that currently hold something that isn't a valid number.
     private var invalidFields: Set<String> = []
 
+    /// Copies the saved workout into the form. Runs only once.
     func load(sessionID: String, from store: WorkoutStore) {
         guard draft == nil, let session = store.session(id: sessionID) else { return }
         draft = session
         durationText = "\(session.durationMinutes)"
     }
 
+    /// Checks the typed weight and saves it in kg.
     func updateLoad(setID: String, text: String, unit: WeightUnit) {
         let value = Format.parse(text)
         let isValid = value.map { $0 >= 0 && $0 <= 2_500 } ?? false
@@ -143,6 +155,7 @@ final class EditWorkoutViewModel {
         if isValid, let value { change(setID) { $0.loadKg = unit.toKG(value) } }
     }
 
+    /// Checks the typed repetitions and saves them.
     func updateReps(setID: String, text: String) {
         let value = Int(text.trimmingCharacters(in: .whitespaces))
         let isValid = value.map { $0 > 0 && $0 <= 1_000 } ?? false
@@ -156,6 +169,7 @@ final class EditWorkoutViewModel {
         if valid { invalidFields.remove(field) } else { invalidFields.insert(field) }
     }
 
+    /// Finds one set in any exercise and changes it.
     private func change(_ setID: String, _ edit: (inout WorkoutSet) -> Void) {
         guard var session = draft else { return }
         for e in session.exercises.indices {
@@ -166,6 +180,7 @@ final class EditWorkoutViewModel {
         draft = session
     }
 
+    /// Checks everything, then replaces the saved workout.
     func save(into store: WorkoutStore) -> Bool {
         guard var session = draft else { return false }
         let name = session.name.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -184,6 +199,7 @@ final class EditWorkoutViewModel {
     }
 }
 
+/// The form for a day's steps and active minutes.
 @Observable
 @MainActor
 final class ActivityLogViewModel {
@@ -193,6 +209,7 @@ final class ActivityLogViewModel {
     private(set) var showErrors = false
     private(set) var savedMessage: String?
 
+    /// Shows what was saved for the chosen day.
     func load(_ day: Date, from store: ActivityStore) {
         date = day.startOfDay
         let entry = store.day(date)
@@ -202,11 +219,13 @@ final class ActivityLogViewModel {
         savedMessage = nil
     }
 
+    /// Reads a whole number. An empty field counts as 0.
     private func parsed(_ text: String) -> Int? {
         let trimmed = text.trimmingCharacters(in: .whitespaces)
         return trimmed.isEmpty ? 0 : Int(trimmed)
     }
 
+    /// The message under the steps field.
     var stepsError: String? {
         guard showErrors else { return nil }
         guard let value = parsed(stepsText), (0...ActivityStore.maxSteps).contains(value) else {
@@ -215,6 +234,7 @@ final class ActivityLogViewModel {
         return nil
     }
 
+    /// The message under the minutes field.
     var minutesError: String? {
         guard showErrors else { return nil }
         guard let value = parsed(minutesText), (0...ActivityStore.maxActiveMinutes).contains(value) else {
@@ -223,6 +243,7 @@ final class ActivityLogViewModel {
         return nil
     }
 
+    /// Checks both numbers and saves them.
     func save(into store: ActivityStore) -> Bool {
         showErrors = true
         savedMessage = nil
@@ -232,6 +253,7 @@ final class ActivityLogViewModel {
         return true
     }
 
+    /// Deletes the day's entry and empties the form.
     func remove(from store: ActivityStore) {
         store.remove(on: date)
         load(date, from: store)

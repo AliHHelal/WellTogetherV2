@@ -18,6 +18,7 @@ import SwiftUI
 //     confirmation state → Forgot Password (sent state).
 //   • Return to Login button — Goes back to sign-in → Login.
 
+/// The forgot password screen.
 struct ForgotPasswordView: View {
     @Environment(SessionStore.self) private var session
     @Environment(Router.self) private var router
@@ -68,6 +69,7 @@ struct ForgotPasswordView: View {
         .wtBackPill(backTitle)
     }
 
+    /// Returns to Settings for a signed-in user, and to Login for everyone else.
     private func returnBack() {
         if session.isSignedIn {
             router.pop()

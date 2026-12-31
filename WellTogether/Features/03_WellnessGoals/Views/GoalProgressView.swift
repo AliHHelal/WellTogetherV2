@@ -6,6 +6,7 @@ import SwiftUI
 // Hydration detail with today's completion bar, recent history and an in-place edit state.
 // The sleep goal (and any custom goal) uses the same structure with its own units.
 
+/// The screen of one goal.
 struct GoalProgressView: View {
     let goalID: String
 
@@ -30,6 +31,7 @@ struct GoalProgressView: View {
         .wtBackPill("Goals Dashboard")
     }
 
+    /// Today's progress, the history and the buttons.
     @ViewBuilder
     private func content(for goal: WellnessGoal) -> some View {
         @Bindable var vm = viewModel
@@ -110,6 +112,7 @@ struct GoalProgressView: View {
         }
     }
 
+    /// The question shown before a goal is deleted.
     @ViewBuilder
     private var deleteDialog: some View {
         if showDeleteConfirm, let goal = wellness.goal(id: goalID) {
@@ -126,6 +129,7 @@ struct GoalProgressView: View {
         }
     }
 
+    /// The title at the top of the screen.
     private func screenTitle(_ goal: WellnessGoal) -> String {
         switch goal.category {
         case .water: return "Hydration Goal"
@@ -136,6 +140,7 @@ struct GoalProgressView: View {
 
     // MARK: History
 
+    /// The progress of each past day.
     private func historyCard(goal: WellnessGoal, records: [GoalDayRecord], consistency: (met: Int, days: Int)) -> some View {
         WTCard {
             VStack(alignment: .leading, spacing: 10) {
@@ -171,6 +176,7 @@ struct GoalProgressView: View {
 
     // MARK: Edit state
 
+    /// The form for a new target and the reminder.
     private func editCard(goal: WellnessGoal) -> some View {
         @Bindable var vm = viewModel
         let unitLabel = goal.category == .water ? settings.volumeUnit.label : goal.category == .sleep ? "hours" : goal.unit

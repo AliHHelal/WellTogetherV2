@@ -6,6 +6,7 @@ import SwiftUI
 // An unlocked badge with its condition, earned date and a share route.
 // A locked badge shows how incomplete conditions appear.
 
+/// The screen of one badge.
 struct BadgeDetailsView: View {
     let badgeID: String
 
@@ -26,6 +27,7 @@ struct BadgeDetailsView: View {
         .wtBackPill("Achievements Dashboard")
     }
 
+    /// The badge, its progress and the share button.
     private func content(for status: BadgeStatus) -> some View {
         let badge = status.badge
 

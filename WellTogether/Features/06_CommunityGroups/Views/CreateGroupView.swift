@@ -21,6 +21,7 @@ import SwiftUI
 //
 // MVVM: form state + validation (unique name, lengths) live in CreateGroupViewModel.
 
+/// The screen for creating or editing a group.
 struct CreateGroupView: View {
     /// nil = a new group. Otherwise the host edits this one.
     var groupID: String? = nil

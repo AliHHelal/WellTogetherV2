@@ -7,12 +7,14 @@ import Observation
 
 // MARK: - Member inbox
 
+/// The filters above the inbox.
 enum InboxFilter: String, CaseIterable, Hashable {
     case all = "All"
     case unread = "Unread"
     case coach = "Coach"
     case advisor = "Advisor"
 
+    /// The messages that fit the filter.
     func apply(_ messages: [FeedbackMessage]) -> [FeedbackMessage] {
         switch self {
         case .all: return messages
@@ -25,11 +27,13 @@ enum InboxFilter: String, CaseIterable, Hashable {
 
 // MARK: - Staff dashboards
 
+/// The search on the staff dashboard.
 @MainActor
 @Observable
 final class StaffDashboardViewModel {
     var query = ""
 
+    /// The members whose name matches the search.
     func filter(_ members: [AssignedMember]) -> [AssignedMember] {
         let q = query.trimmingCharacters(in: .whitespaces).lowercased()
         guard !q.isEmpty else { return members }
@@ -39,6 +43,7 @@ final class StaffDashboardViewModel {
 
 // MARK: - Feedback form
 
+/// The form for writing feedback.
 @MainActor
 @Observable
 final class FeedbackFormViewModel {
@@ -52,6 +57,7 @@ final class FeedbackFormViewModel {
     private(set) var sendError: String? = nil
     private(set) var sent: FeedbackMessage? = nil
 
+    /// Remembers who the feedback is for and who writes it.
     init(memberID: String, context: StaffContext) {
         self.memberID = memberID
         self.context = context
@@ -59,11 +65,13 @@ final class FeedbackFormViewModel {
 
     var categories: [FeedbackCategory] { FeedbackCategory.allowed(for: context) }
 
+    /// The message shown when no category is chosen.
     var categoryError: String? {
         guard showErrors, category == nil else { return nil }
         return "Choose a category."
     }
 
+    /// The message under the subject.
     var subjectError: String? {
         guard showErrors else { return nil }
         let count = subject.trimmingCharacters(in: .whitespacesAndNewlines).count
@@ -72,6 +80,7 @@ final class FeedbackFormViewModel {
         return nil
     }
 
+    /// The message under the text.
     var messageError: String? {
         guard showErrors else { return nil }
         let count = message.trimmingCharacters(in: .whitespacesAndNewlines).count
@@ -90,6 +99,7 @@ final class FeedbackFormViewModel {
 
     var hasEdits: Bool { category != nil || !subject.isEmpty || !message.isEmpty }
 
+    /// Chooses the category.
     func select(_ category: FeedbackCategory) {
         guard categories.contains(category) else { return }   // never another role's categories
         self.category = category
@@ -117,6 +127,7 @@ final class FeedbackFormViewModel {
 
 // MARK: - Helpers
 
+/// Numbers as text for the staff screens.
 enum StaffFormat {
     /// "week of 12 Oct"
     static func weekOf(_ date: Date = Date()) -> String {
@@ -129,11 +140,13 @@ enum StaffFormat {
         return Format.number(ml / 1000, decimals: 1)
     }
 
+    /// Hours, or a dash when nothing was logged.
     static func hours(_ h: Double?) -> String {
         guard let h else { return "–" }
         return Format.number(h, decimals: 1)
     }
 
+    /// Calories, or a dash when nothing was logged.
     static func calories(_ kcal: Double?) -> String {
         guard let kcal else { return "–" }
         return Format.number(kcal)

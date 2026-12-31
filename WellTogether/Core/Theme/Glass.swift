@@ -9,6 +9,7 @@ struct WTGlass: ViewModifier {
     var radius: CGFloat = WTRadius.card
     var tint: Color? = nil
 
+    /// Uses Apple's Liquid Glass on iOS 26 and a blurred background on anything older.
     func body(content: Content) -> some View {
         let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
         #if compiler(>=6.2)
@@ -25,6 +26,7 @@ struct WTGlass: ViewModifier {
     }
 
     #if compiler(>=6.2)
+    /// Glass with a light colour when a tint is given.
     @available(iOS 26.0, *)
     private var glassStyle: Glass {
         if let tint {
@@ -34,6 +36,7 @@ struct WTGlass: ViewModifier {
     }
     #endif
 
+    /// The blurred background for older versions.
     @ViewBuilder
     private func legacy(_ content: Content, shape: RoundedRectangle) -> some View {
         content
@@ -43,6 +46,7 @@ struct WTGlass: ViewModifier {
     }
 }
 
+/// Lets any view use the glass style in one line.
 extension View {
     /// Wrap any view in a glass surface.
     func wtGlass(radius: CGFloat = WTRadius.card, tint: Color? = nil) -> some View {

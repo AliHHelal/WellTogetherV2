@@ -16,6 +16,7 @@ import SwiftUI
 //   • Return to Today — Returns to the Nutrition Dashboard → Nutrition
 //     Dashboard.
 
+/// The screen with the totals of past days.
 struct NutritionHistoryView: View {
     @Environment(NutritionStore.self) private var nutrition
     @Environment(Router.self) private var router

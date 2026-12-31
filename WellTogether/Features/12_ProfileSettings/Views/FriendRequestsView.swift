@@ -9,6 +9,7 @@ private enum RequestTab: Hashable, CaseIterable {
     case received, sent
 }
 
+/// The screen with sent and received friend requests.
 struct FriendRequestsView: View {
     @Environment(AppEnvironment.self) private var env
     @Environment(SocialStore.self) private var social

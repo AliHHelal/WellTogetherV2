@@ -15,6 +15,7 @@ import Observation
 // │ through `onCloud` and CommunityCloudSync shows what the database has.    │
 // └──────────────────────────────────────────────────────────────────────────┘
 
+/// One group with its rules and members.
 struct CommunityGroup: Identifiable, Codable, Hashable {
     var id: String
     var name: String
@@ -46,6 +47,7 @@ enum GroupMembership: Hashable {
     case host
 }
 
+/// The result of asking to join.
 enum JoinResult: Hashable {
     case joined
     case requested
@@ -60,6 +62,7 @@ enum GroupChange {
     case removedMember(String, CommunityGroup), removedPost(String, CommunityGroup)
 }
 
+/// Keeps the groups, my memberships and the posts in groups.
 @Observable
 final class CommunityStore {
     static let meID = "me"
@@ -89,6 +92,7 @@ final class CommunityStore {
 
     private static let key = "community.v1"
 
+    /// What is saved on the device.
     private struct Snapshot: Codable {
         var groups: [CommunityGroup]
         var joined: Set<String>
@@ -101,6 +105,7 @@ final class CommunityStore {
         var hostRemoved: Set<String>?
     }
 
+    /// Loads the saved groups. Demo mode starts with sample ones.
     init() {
         if let saved = Persistence.load(Snapshot.self, key: Self.key) {
             groups = saved.groups
@@ -123,6 +128,7 @@ final class CommunityStore {
 
     // MARK: Showing what the database has (never sent back)
 
+    /// Takes the groups from the cloud and works out which ones I am in.
     func apply(groups remote: [CommunityGroup]) {
         groups = remote.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
         joinedGroupIDs = Set(remote.filter { $0.memberIDs.contains(Self.meID) }.map(\.id))
@@ -143,6 +149,7 @@ final class CommunityStore {
         return all
     }
 
+    /// My place in this group: host, member, waiting, or none.
     func membership(of id: String) -> GroupMembership {
         guard let group = group(id: id) else { return .none }
         if group.hostID == Self.meID && joinedGroupIDs.contains(id) { return .host }
@@ -155,6 +162,7 @@ final class CommunityStore {
 
     func memberCount(of id: String) -> Int { group(id: id)?.memberIDs.count ?? 0 }
 
+    /// True when another group already has this name.
     func isNameTaken(_ name: String, excluding groupID: String? = nil) -> Bool {
         let wanted = name.trimmingCharacters(in: .whitespaces).lowercased()
         return groups.contains { $0.id != groupID && $0.name.lowercased() == wanted }
@@ -177,6 +185,7 @@ final class CommunityStore {
         return .joined
     }
 
+    /// Takes back my request to join.
     func cancelRequest(_ id: String) {
         pendingGroupIDs.remove(id)
         persist()
@@ -199,6 +208,7 @@ final class CommunityStore {
         onCloud?(.left(groups[index]))
     }
 
+    /// Adds me to the group's members.
     private func addMember(to id: String) {
         joinedGroupIDs.insert(id)
         if let index = groups.firstIndex(where: { $0.id == id }), !groups[index].memberIDs.contains(Self.meID) {
@@ -211,6 +221,7 @@ final class CommunityStore {
 
     private func isHost(_ groupID: String) -> Bool { membership(of: groupID) == .host }
 
+    /// People waiting to join. Only the host can see them.
     func joinRequests(for groupID: String) -> [GroupJoinRequest] {
         guard isHost(groupID) else { return [] }
         return joinRequests.filter { $0.groupID == groupID }.sorted { $0.date < $1.date }
@@ -226,6 +237,7 @@ final class CommunityStore {
         return true
     }
 
+    /// The host approves or declines a request.
     func answer(_ request: GroupJoinRequest, approve: Bool) {
         guard isHost(request.groupID), joinRequests.contains(where: { $0.id == request.id }),
               let index = groups.firstIndex(where: { $0.id == request.groupID }) else { return }
@@ -237,6 +249,7 @@ final class CommunityStore {
         onCloud?(.answered(request, approved: approve, groups[index]))
     }
 
+    /// The host removes a member.
     func removeMember(_ memberID: String, from groupID: String) {
         guard isHost(groupID), memberID != Self.meID, let index = groups.firstIndex(where: { $0.id == groupID }) else { return }
         groups[index].memberIDs.removeAll { $0 == memberID }
@@ -244,6 +257,7 @@ final class CommunityStore {
         onCloud?(.removedMember(memberID, groups[index]))
     }
 
+    /// The host hides a post from the group.
     func removePost(_ postID: String, from groupID: String) {
         guard isHost(groupID), let group = group(id: groupID) else { return }
         hostRemovedPostIDs.insert(postID)
@@ -329,6 +343,7 @@ final class CommunityStore {
         post.likeCount + (likedPostIDs.contains(post.id) && !post.likedByMe ? 1 : 0)
     }
 
+    /// Likes a post, or removes the like.
     func toggleLike(_ post: Post) {
         if likedPostIDs.contains(post.id) { likedPostIDs.remove(post.id) } else { likedPostIDs.insert(post.id) }
         persist()
@@ -336,6 +351,7 @@ final class CommunityStore {
 
     // MARK: Saving
 
+    /// Saves on the device.
     private func persist() {
         Persistence.save(Snapshot(groups: groups, joined: joinedGroupIDs, pending: pendingGroupIDs,
                                   myPostCount: myPostCount, groupPosts: groupPosts, liked: likedPostIDs,
@@ -346,6 +362,7 @@ final class CommunityStore {
 
 // MARK: - Seed data
 
+/// Sample groups and posts for demo mode.
 enum CommunitySeed {
     /// Public-domain photos from github.com/yuhonas/free-exercise-db.
     private static func picture(_ name: String) -> URL? {
@@ -377,6 +394,7 @@ enum CommunitySeed {
                        isPrivate: true, hostID: "u-noor", memberIDs: ["u-noor", "u-mariam"]),
     ]
 
+    /// The sample group posts.
     static func posts() -> [Post] {
         let now = Date()
         return [

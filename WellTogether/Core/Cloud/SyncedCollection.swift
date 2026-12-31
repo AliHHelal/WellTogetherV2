@@ -11,6 +11,7 @@ import Foundation
 // │ the screen never keeps something that was not saved.                     │
 // └──────────────────────────────────────────────────────────────────────────┘
 
+/// Keeps one list in the app and one Firestore collection the same.
 final class SyncedCollection<Item: Codable & Equatable> {
     private let context: CloudContext
     private let query: CloudQuery
@@ -23,6 +24,7 @@ final class SyncedCollection<Item: Codable & Equatable> {
     private var listener: CloudListener?
     private var onChange: (([String: Item]) -> Void)?
 
+    /// Prepares the search. Nothing is loaded until start() is called.
     init(_ path: String, filters: [CloudQuery.Filter] = [], limit: Int = 1_000, context: CloudContext) {
         self.context = context
         self.query = CloudQuery(path: path, filters: filters, limit: limit)
@@ -42,12 +44,14 @@ final class SyncedCollection<Item: Codable & Equatable> {
         })
     }
 
+    /// Stops listening for changes.
     func stop() {
         listener?.stop()
         listener = nil
         onChange = nil
     }
 
+    /// Handles new data from the server and tells the store when something changed.
     private func receive(_ snapshot: CloudSnapshot) {
         // An empty answer from the phone's cache only means "not known yet".
         if snapshot.isFromCache && snapshot.documents.isEmpty && !isLoaded { return }
@@ -105,11 +109,13 @@ final class SyncedDocument<Value: Codable & Equatable> {
     private var early: Value?
     private var listener: CloudListener?
 
+    /// Prepares one document. Nothing is loaded until start() is called.
     init(_ path: String, context: CloudContext) {
         self.path = path
         self.context = context
     }
 
+    /// Listens to the document and reports every new version of it.
     func start(required: Bool = true, onOffline: ((Bool) -> Void)? = nil, onChange: @escaping (Value?) -> Void) {
         if required { context.wait(for: path) }
         listener = context.database.listen(CloudQuery(path: path), onChange: { [weak self] snapshot in
@@ -134,11 +140,13 @@ final class SyncedDocument<Value: Codable & Equatable> {
         })
     }
 
+    /// Stops listening for changes.
     func stop() {
         listener?.stop()
         listener = nil
     }
 
+    /// Saves the document, but only when it is really different.
     func push(_ wanted: Value) {
         guard isLoaded else {
             early = wanted
@@ -149,6 +157,7 @@ final class SyncedDocument<Value: Codable & Equatable> {
         context.send([.set(path, fields)])
     }
 
+    /// Deletes the document.
     func remove() {
         guard value != nil else { return }
         value = nil

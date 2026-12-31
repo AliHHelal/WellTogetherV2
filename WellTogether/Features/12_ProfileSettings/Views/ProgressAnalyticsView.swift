@@ -6,6 +6,7 @@ import SwiftUI
 // Private cross-feature analytics. Labelled metric cards keep units consistent.
 // Only the saved workout summary can be shared from here — meals and check-ins never are.
 
+/// The screen with the member's numbers.
 struct ProgressAnalyticsView: View {
     @Environment(WorkoutStore.self) private var workouts
     @Environment(NutritionStore.self) private var nutrition
@@ -70,6 +71,7 @@ struct ProgressAnalyticsView: View {
 
     // MARK: Helpers
 
+    /// The average water in litres or ounces, or a dash.
     private func waterValue(_ ml: Double?) -> String {
         guard let ml else { return "—" }
         return settings.volumeUnit == .ml ? Format.number(ml / 1000, decimals: 1)
@@ -89,6 +91,7 @@ struct ProgressAnalyticsView: View {
     }
 }
 
+/// One number with its progress bar.
 private struct MetricCard: View {
     let label: String
     let value: String

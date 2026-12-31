@@ -21,6 +21,7 @@ import SwiftUI
 //
 // Shared with Feature 7: Share Results opens Create Post with `PostDraft(text:, challengeID:)`.
 
+/// The screen of a finished challenge.
 struct ChallengeResultsView: View {
     let challengeID: String
 
@@ -41,6 +42,7 @@ struct ChallengeResultsView: View {
         .wtBackPill("Challenge Details")
     }
 
+    /// My result, the final places and the share button.
     @ViewBuilder
     private func content(_ challenge: Challenge) -> some View {
         let ranking = store.ranking(of: challenge.id)

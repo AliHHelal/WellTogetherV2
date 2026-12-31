@@ -10,9 +10,11 @@ import Observation
 // │ It waits until typing stops, so one word is one request, not five.       │
 // └──────────────────────────────────────────────────────────────────────────┘
 
+/// Every way an online search can fail.
 enum OnlineSearchError: LocalizedError {
     case noConnection, busy, unavailable
 
+    /// The message shown to the user for each failure.
     var errorDescription: String? {
         switch self {
         case .noConnection: return "You seem to be offline. The built-in list still works."
@@ -21,6 +23,7 @@ enum OnlineSearchError: LocalizedError {
         }
     }
 
+    /// Turns any error into one of the three the user can understand.
     init(_ error: Error) {
         let offline: [URLError.Code] = [.notConnectedToInternet, .networkConnectionLost, .dataNotAllowed]
         if let known = error as? OnlineSearchError {
@@ -33,9 +36,11 @@ enum OnlineSearchError: LocalizedError {
     }
 }
 
+/// Runs an online search and keeps its state. Used for both exercises and foods.
 @Observable
 @MainActor
 final class OnlineSearch<Item: Sendable> {
+    /// What the screen should show now.
     enum Phase {
         case idle, loading
         case results([Item])
@@ -83,6 +88,7 @@ enum OnlineRequest {
         return URLSession(configuration: config)
     }()
 
+    /// Downloads an answer and turns it into a Swift type.
     static func get<T: Decodable>(_ type: T.Type, from url: URL, headers: [String: String] = [:]) async throws -> T {
         var request = URLRequest(url: url)
         for (name, value) in headers { request.setValue(value, forHTTPHeaderField: name) }

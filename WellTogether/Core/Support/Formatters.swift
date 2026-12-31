@@ -2,6 +2,7 @@ import Foundation
 
 // MARK: - Dates
 
+/// Date helpers: start of the day, days ago, and short date texts.
 extension Date {
     private static let dayKeyFormatter: DateFormatter = {
         let f = DateFormatter()
@@ -57,6 +58,7 @@ extension Date {
 
 // MARK: - Numbers
 
+/// Turns numbers into text and text into numbers.
 enum Format {
     private static let formatter: NumberFormatter = {
         let f = NumberFormatter()

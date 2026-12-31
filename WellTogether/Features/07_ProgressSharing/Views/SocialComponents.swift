@@ -22,6 +22,7 @@ struct SocialNames {
         id == SocialStore.meID ? profile.profile.displayName : social.name(of: id)
     }
 
+    /// Finds a person by id. My own details come from my profile.
     func member(_ id: String) -> Member {
         if id == SocialStore.meID {
             let mine = profile.profile
@@ -57,6 +58,7 @@ struct AttachedWorkoutCard: View {
         }
     }
 
+    /// One line about the attached workout.
     private func row(name: String, minutes: Int, sets: Int, volume: Double, showsChevron: Bool) -> some View {
         HStack(spacing: 12) {
             IconTile(systemName: "dumbbell.fill", tint: WTColor.orange, size: 36)

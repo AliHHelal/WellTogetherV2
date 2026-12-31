@@ -9,6 +9,7 @@ import Observation
 // │ advisor's Member Progress screen — advisors may see check-ins.           │
 // └──────────────────────────────────────────────────────────────────────────┘
 
+/// Keeps the goals and the daily check-ins.
 @Observable
 final class WellnessStore {
     private(set) var goals: [WellnessGoal]
@@ -20,6 +21,7 @@ final class WellnessStore {
     private static let goalsKey = "wellness.goals"
     private static let checkInsKey = "wellness.checkins"
 
+    /// Loads the saved goals and check-ins. Demo mode starts with sample ones.
     init() {
         let savedGoals = Persistence.load([WellnessGoal].self, key: Self.goalsKey)
         let savedCheckIns = Persistence.load([String: DailyCheckIn].self, key: Self.checkInsKey)
@@ -89,6 +91,7 @@ final class WellnessStore {
 
     // MARK: Per-goal values
 
+    /// What was logged for this goal on this day.
     func value(for goal: WellnessGoal, on date: Date) -> Double {
         guard let checkIn = checkIns[date.dayKey] else { return 0 }
         switch goal.category {
@@ -98,6 +101,7 @@ final class WellnessStore {
         }
     }
 
+    /// How much of the target is done, from 0 to 1.
     func fraction(for goal: WellnessGoal, on date: Date) -> Double {
         guard goal.dailyTarget > 0 else { return 0 }
         return min(1, value(for: goal, on: date) / goal.dailyTarget)
@@ -172,6 +176,7 @@ final class WellnessStore {
 
     // MARK: Mutations
 
+    /// Saves the check-in. Each day has only one.
     func saveCheckIn(_ checkIn: DailyCheckIn) {
         var entry = checkIn
         entry.date = checkIn.date.startOfDay
@@ -179,12 +184,14 @@ final class WellnessStore {
         persist()
     }
 
+    /// Adds a goal and sets its reminder.
     func addGoal(_ goal: WellnessGoal) {
         goals.append(goal)
         persist()
         ReminderScheduler.sync(goal: goal)
     }
 
+    /// Replaces a goal with its edited version.
     func updateGoal(_ goal: WellnessGoal) {
         guard let index = goals.firstIndex(where: { $0.id == goal.id }) else { return }
         goals[index] = goal
@@ -217,12 +224,14 @@ final class WellnessStore {
         return true
     }
 
+    /// A paused goal gets no reminder.
     private func syncReminder(for goal: WellnessGoal) {
         var copy = goal
         copy.reminderEnabled = goal.reminderEnabled && !goal.isPaused
         ReminderScheduler.sync(goal: copy)
     }
 
+    /// Saves on the device, then tells the cloud sync.
     private func persist() {
         Persistence.save(goals, key: Self.goalsKey)
         Persistence.save(checkIns, key: Self.checkInsKey)
@@ -243,7 +252,9 @@ final class WellnessStore {
 
 // MARK: - Seed data (first launch only)
 
+/// The two default goals, and sample check-ins for demo mode.
 enum WellnessSeed {
+    /// Water and sleep: the goals every member starts with.
     static func goals(start: Date = Date().daysAgo(30).startOfDay) -> [WellnessGoal] {
         return [
             WellnessGoal(id: "goal-water", name: "Water", category: .water, dailyTarget: 2000,

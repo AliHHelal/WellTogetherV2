@@ -8,6 +8,7 @@ enum WellnessRoute: FeatureRoute {
     case dailyCheckIn
     case goalProgress(goalID: String)
 
+    /// Opens the right screen for each route.
     @ViewBuilder var destination: some View {
         switch self {
         case .goalsDashboard: GoalsDashboardView()
@@ -17,6 +18,7 @@ enum WellnessRoute: FeatureRoute {
         }
     }
 
+    /// Example routes for the developer menu.
     static var samples: [WellnessRoute] {
         [
             .goalsDashboard,

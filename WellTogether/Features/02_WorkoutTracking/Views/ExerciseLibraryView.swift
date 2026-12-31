@@ -18,6 +18,7 @@ import SwiftUI
 //   • Use Selected Exercises (N) — Creates a session from the chosen exercises
 //     → Active Workout.
 
+/// The screen for finding and choosing exercises.
 struct ExerciseLibraryView: View {
     @Environment(WorkoutStore.self) private var workouts
     @Environment(Router.self) private var router
@@ -107,6 +108,7 @@ struct ExerciseLibraryView: View {
 
     // MARK: Online library
 
+    /// The online results, or a message that explains why there are none.
     @ViewBuilder
     private var onlineSection: some View {
         VStack(alignment: .leading, spacing: WTSpace.s) {

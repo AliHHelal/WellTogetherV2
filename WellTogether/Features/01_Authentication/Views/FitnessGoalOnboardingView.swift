@@ -23,6 +23,7 @@ import SwiftUI
 //   • Cancel setup link — Leaves onboarding without completing setup →
 //     Welcome.
 
+/// The first onboarding screen.
 struct FitnessGoalOnboardingView: View {
     @Environment(SessionStore.self) private var session
     @Environment(Router.self) private var router

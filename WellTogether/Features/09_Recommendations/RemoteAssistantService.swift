@@ -21,6 +21,7 @@ enum AssistantUsage {
     static let dailyLimit = 20
     static let storageKey = "wt.assistant.usage"
 
+    /// How many questions were asked on which day.
     struct Record: Codable, Equatable {
         var day: String
         var count: Int
@@ -50,6 +51,7 @@ enum AssistantUsage {
     }
 }
 
+/// Sends questions to the AI through our own Worker, which hides the API key.
 struct RemoteAssistantService: AssistantService {
     let endpoint: URL
     var clientToken: String? = nil
@@ -77,6 +79,7 @@ struct RemoteAssistantService: AssistantService {
         return nil
     }
 
+    /// Checks safety and the daily limit, then asks the AI. If that fails, a built-in answer is shown.
     func reply(to message: String, context: Recommendation?) async -> String {
         if let safety = AssistantSafetyGuard.safetyReply(for: message) {
             return safety
@@ -98,6 +101,7 @@ struct RemoteAssistantService: AssistantService {
 
     private enum Answer { case text(String), busy, failed }
 
+    /// Sends one question. It gives up after 30 seconds.
     private func ask(_ message: String, contextTitle: String?) async -> Answer {
         var request = URLRequest(url: endpoint.appendingPathComponent("chat"), timeoutInterval: 30)
         request.httpMethod = "POST"

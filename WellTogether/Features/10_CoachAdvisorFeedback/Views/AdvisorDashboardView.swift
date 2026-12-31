@@ -21,6 +21,7 @@ import SwiftUI
 //     before feedback → Member Progress (advisor context).
 //   • Log Out button — Ends the advisor session → Login.
 
+/// The advisor's first screen.
 struct AdvisorDashboardView: View {
     @Environment(SessionStore.self) private var session
     @Environment(SocialStore.self) private var social
@@ -39,6 +40,7 @@ struct AdvisorDashboardView: View {
             .staffOnly(.advisor)
     }
 
+    /// The advisor's members with a short wellness summary.
     private var rows: [StaffMemberRow] {
         StaffRoster.members(for: .advisor, meName: profile.profile.displayName, social: social).map { member -> StaffMemberRow in
             let summary = AdvisorDataAccess.nutritionWellness(for: member.id, period: .week,

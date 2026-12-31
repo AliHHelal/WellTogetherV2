@@ -11,6 +11,7 @@ import Foundation
 // │  3. Screens don't change: they still read the store.                     │
 // └──────────────────────────────────────────────────────────────────────────┘
 
+/// What each feature's sync class must be able to do.
 protocol FeatureSync: AnyObject {
     init(env: AppEnvironment, context: CloudContext)
     /// Listens to the database and connects the store's `onChange`.
@@ -24,6 +25,7 @@ extension FeatureSync {
     func writesToDeleteEverything() async throws -> [CloudWrite] { [] }
 }
 
+/// Starts and stops the cloud sync of every feature.
 final class CloudSync {
     let database: CloudDatabase
     private(set) var context: CloudContext?
@@ -67,12 +69,14 @@ final class CloudSync {
         }
     }
 
+    /// Lets the login continue, either because all data arrived or because the time ran out.
     private func finishWaiting() {
         timer?.cancel()
         waiting?.resume()
         waiting = nil
     }
 
+    /// Stops every feature, for example when the user signs out.
     func stop() {
         finishWaiting()
         features.forEach { $0.stop() }
@@ -100,6 +104,7 @@ final class CloudSync {
     }
 }
 
+/// Helper used when an account and its data are deleted.
 extension CloudContext {
     /// Deletes for every document in these collections of the signed-in person.
     func deletesForMine(_ collections: [String]) async throws -> [CloudWrite] {

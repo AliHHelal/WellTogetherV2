@@ -16,6 +16,7 @@ final class AccountCloudSync: FeatureSync {
     /// The only profile value a coach may read (users/{uid}/preferences/training).
     struct TrainingTarget: Codable, Equatable { var weeklyTarget: Int }
 
+    /// Connects the account, the public profile and the settings with Firestore.
     init(env: AppEnvironment, context: CloudContext) {
         self.env = env
         self.context = context
@@ -27,6 +28,7 @@ final class AccountCloudSync: FeatureSync {
         notifications = SyncedCollection(context.mine("notifications"), context: context)
     }
 
+    /// Loads the account and settings, then sends every later change.
     func start() {
         account.start(onOffline: { [weak self] isOffline in
             self?.env.cloudStatus.isOffline = isOffline
@@ -96,6 +98,7 @@ final class AccountCloudSync: FeatureSync {
         publicProfile.push(shared)
     }
 
+    /// Stops listening for changes.
     func stop() {
         account.stop()
         publicProfile.stop()

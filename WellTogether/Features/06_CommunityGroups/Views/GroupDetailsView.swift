@@ -21,6 +21,7 @@ import SwiftUI
 // States of this one screen: public (not joined) · private (limited view + request) ·
 // request sent · joined / host.  After a join the badge rules are re-checked (env.refreshBadges()).
 
+/// The screen about one group.
 struct GroupDetailsView: View {
     let groupID: String
 
@@ -46,6 +47,7 @@ struct GroupDetailsView: View {
         .wtBackPill("Community Discovery")
     }
 
+    /// The parts of the screen. A private group shows less to people outside it.
     @ViewBuilder
     private func content(_ group: CommunityGroup) -> some View {
         let membership = community.membership(of: group.id)
@@ -101,12 +103,14 @@ struct GroupDetailsView: View {
         .safeAreaInset(edge: .bottom) { bottomBar(group, membership: membership) }
     }
 
+    /// Tells the host how many people are waiting.
     private func membersSubtitle(_ group: CommunityGroup) -> String {
         let waiting = community.joinRequests(for: group.id).count
         if waiting > 0 { return waiting == 1 ? "1 request to answer" : "\(waiting) requests to answer" }
         return "View public member list"
     }
 
+    /// The question shown before the host deletes the group.
     @ViewBuilder
     private var deleteDialog: some View {
         if showDeleteConfirm, let group = community.group(id: groupID) {
@@ -125,6 +129,7 @@ struct GroupDetailsView: View {
         }
     }
 
+    /// The button that fits my place in the group.
     @ViewBuilder
     private func bottomBar(_ group: CommunityGroup, membership: GroupMembership) -> some View {
         WTBottomBar {
@@ -152,6 +157,7 @@ struct GroupDetailsView: View {
         }
     }
 
+    /// A card with a title.
     private func sectionCard<Body: View>(_ title: String, @ViewBuilder body: @escaping () -> Body) -> some View {
         WTCard {
             VStack(alignment: .leading, spacing: 8) {

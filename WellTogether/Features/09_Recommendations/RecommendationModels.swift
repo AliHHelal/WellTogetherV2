@@ -10,6 +10,7 @@ import Foundation
 // │  • The questionnaire never asks for medical information.                 │
 // └──────────────────────────────────────────────────────────────────────────┘
 
+/// The wellness subjects the member can choose.
 enum WellnessInterest: String, Codable, CaseIterable, Identifiable, Hashable {
     case hydration = "Hydration"
     case sleep = "Sleep"
@@ -22,6 +23,7 @@ enum WellnessInterest: String, Codable, CaseIterable, Identifiable, Hashable {
     var title: String { rawValue }
 }
 
+/// What the suggestions are based on.
 struct RecommendationPreferences: Codable, Equatable {
     var goal: FitnessGoal
     var experience: ExperienceLevel
@@ -33,11 +35,13 @@ struct RecommendationPreferences: Codable, Equatable {
     static let sessionLengths = [20, 30, 45, 60]
 }
 
+/// Whether the suggestion is a workout or a habit.
 enum RecommendationKind: String, Codable, Hashable {
     case workout
     case wellness
 }
 
+/// One suggestion.
 struct Recommendation: Identifiable, Hashable {
     let id: String
     let kind: RecommendationKind
@@ -56,6 +60,7 @@ struct Recommendation: Identifiable, Hashable {
 
 // MARK: - Assistant chat
 
+/// One message in the chat.
 struct ChatMessage: Identifiable, Hashable {
     enum Sender { case user, assistant }
 

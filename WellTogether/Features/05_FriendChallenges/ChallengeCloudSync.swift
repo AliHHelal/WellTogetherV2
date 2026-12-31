@@ -11,7 +11,9 @@ import Foundation
 // │ is looking and from the end date, so nothing has to run at midnight.     │
 // └──────────────────────────────────────────────────────────────────────────┘
 
+/// Keeps the challenges the same for everyone who takes part.
 final class ChallengeCloudSync: FeatureSync {
+    /// One challenge the way it is saved in Firestore.
     struct ChallengeDocument: Codable {
         var name: String
         var typeName: String
@@ -42,12 +44,14 @@ final class ChallengeCloudSync: FeatureSync {
     private var friends: Set<String> = []
     private let badges: SyncedCollection<EarnedBadge>
 
+    /// Prepares the badge list. The challenge lists are opened in start().
     init(env: AppEnvironment, context: CloudContext) {
         self.env = env
         self.context = context
         badges = SyncedCollection(context.mine("badges"), context: context)
     }
 
+    /// Listens to my challenges, my invitations and the ones I can join.
     func start() {
         guard context.role == .member else { return }
         watch("mine", .arrayContains("participantIDs", uid))
@@ -70,6 +74,7 @@ final class ChallengeCloudSync: FeatureSync {
         env.challenges.onCloud = { [weak self] in self?.send($0) }
     }
 
+    /// Stops listening for changes.
     func stop() {
         listeners.forEach { $0.stop() }
         listeners = []
@@ -79,6 +84,7 @@ final class ChallengeCloudSync: FeatureSync {
 
     // MARK: Showing
 
+    /// Opens one of the challenge lists and shows it again after every change.
     private func watch(_ name: String, _ filter: CloudQuery.Filter) {
         let query = CloudQuery(path: "challenges", filters: [filter])
         listeners.append(context.watch(query, as: ChallengeDocument.self) { [weak self] documents in
@@ -93,6 +99,7 @@ final class ChallengeCloudSync: FeatureSync {
         found.values.reduce(into: [:]) { result, part in result.merge(part) { _, new in new } }
     }
 
+    /// Splits the challenges into mine and the ones I can join.
     private func show() {
         var mine: [Challenge] = []
         var joinable: [Challenge] = []
@@ -109,6 +116,7 @@ final class ChallengeCloudSync: FeatureSync {
         env.refreshBadges()
     }
 
+    /// Turns the Firestore document into the app's own Challenge.
     private func challenge(id: String, _ document: ChallengeDocument) -> Challenge {
         let isOver = document.isFinished || document.endDate.startOfDay < Date().startOfDay
         let status: Challenge.Status = isOver ? .completed : document.pendingInviteeIDs.contains(uid) ? .invited : .active
@@ -131,6 +139,7 @@ final class ChallengeCloudSync: FeatureSync {
 
     // MARK: Sending what the member did
 
+    /// Sends one change to Firestore and notifies the people it concerns.
     private func send(_ change: ChallengeChange) {
         let myName = context.displayName
         func path(_ challenge: Challenge) -> String { "challenges/\(challenge.id)" }
@@ -192,6 +201,7 @@ final class ChallengeCloudSync: FeatureSync {
         ["participantIDs": CloudValue.removeFromArray([uid]), "totals.\(uid)": CloudValue.deleteField]
     }
 
+    /// Notifies each invited friend.
     private func tellInvited(_ people: [String], about challenge: Challenge) {
         for person in people {
             context.notify(person, id: "invite-\(challenge.id)", kind: .challengeUpdate, title: "Challenge invitation",
@@ -199,6 +209,7 @@ final class ChallengeCloudSync: FeatureSync {
         }
     }
 
+    /// Notifies the other people in the challenge.
     private func tellOthers(in challenge: Challenge, id: String, title: String, body: String) {
         for person in challenge.totals.keys where person != ChallengeStore.meID {
             context.notify(person, id: "\(id)-\(challenge.id)", kind: .challengeUpdate, title: title, body: body, targetID: challenge.id)
@@ -207,6 +218,7 @@ final class ChallengeCloudSync: FeatureSync {
 
     // MARK: Deleting the account
 
+    /// Everything to remove when the member deletes the account.
     func writesToDeleteEverything() async throws -> [CloudWrite] {
         guard context.role == .member else { return [] }
         var writes = try await context.deletesForMine(["badges"])

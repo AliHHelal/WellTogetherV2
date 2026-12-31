@@ -20,6 +20,7 @@ import SwiftUI
 //     Workout Summary (saved session).
 //   • View all history link — Opens the workout log → Workout History.
 
+/// The first screen of the Workout tab.
 struct WorkoutDashboardView: View {
     @Environment(WorkoutStore.self) private var workouts
     @Environment(ProfileStore.self) private var profile
@@ -129,6 +130,7 @@ struct WorkoutDashboardView: View {
 
     // MARK: Today
 
+    /// The first routine planned for today that is not done yet.
     private var plannedToday: (item: ScheduledWorkout, routine: WorkoutRoutine)? {
         for item in plans.scheduled(on: Date()) where !item.isCompleted {
             if let routine = plans.routine(id: item.routineID) { return (item, routine) }
@@ -136,6 +138,7 @@ struct WorkoutDashboardView: View {
         return nil
     }
 
+    /// The text under "Routines & schedule".
     private var nextPlannedText: String {
         guard let next = plans.upcoming.first, let routine = plans.routine(id: next.routineID) else {
             return "\(plans.routines.count) saved · nothing planned"
@@ -143,6 +146,7 @@ struct WorkoutDashboardView: View {
         return "Next: \(routine.name) · \(next.day.shortDay)"
     }
 
+    /// Today's card: continue a workout, start the planned one, or start a new one.
     @ViewBuilder
     private var todayCard: some View {
         WTCard(tint: WTColor.orange.opacity(0.06)) {
@@ -170,6 +174,7 @@ struct WorkoutDashboardView: View {
         }
     }
 
+    /// The icon, status and title at the top of today's card.
     private func planHeader(pill: String, title: String, detail: String) -> some View {
         HStack(spacing: WTSpace.m) {
             IconTile(systemName: "figure.strengthtraining.traditional", tint: WTColor.orange, size: 48)
@@ -187,6 +192,7 @@ struct WorkoutDashboardView: View {
 
     // MARK: Steps
 
+    /// Today's steps and active minutes.
     private var activityCard: some View {
         let today = activity.day(Date())
         return WTCard {

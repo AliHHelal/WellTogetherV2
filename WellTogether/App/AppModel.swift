@@ -12,6 +12,7 @@ final class AppModel {
 
     @ObservationIgnored private var cloud: CloudSync?
 
+    /// Chooses online or demo mode first, then creates all the stores.
     init(isOnline: Bool = BackendConfig.dataSource == .firestore) {
         Persistence.isOnline = isOnline
         env = AppEnvironment()
@@ -24,6 +25,7 @@ final class AppModel {
         await env.session.restoreOnline()
     }
 
+    /// Connects the app to Firebase: signing in loads the account and starts the sync, and signing out empties the app.
     func connect(auth: AuthService, database: CloudDatabase) {
         let cloud = CloudSync(database: database)
         self.cloud = cloud

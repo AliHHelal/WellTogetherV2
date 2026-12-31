@@ -9,6 +9,7 @@ import Observation
 // │ The blocked person is never told.                                        │
 // └──────────────────────────────────────────────────────────────────────────┘
 
+/// Keeps the list of people the member has blocked.
 @Observable
 final class BlockStore {
     private(set) var blockedIDs: Set<String>
@@ -31,11 +32,13 @@ final class BlockStore {
         persist()
     }
 
+    /// Shows this person's content again.
     func unblock(_ memberID: String) {
         blockedIDs.remove(memberID)
         persist()
     }
 
+    /// Saves on the device, then tells the cloud sync.
     private func persist() {
         Persistence.save(blockedIDs, key: Self.key)
         onChange?()

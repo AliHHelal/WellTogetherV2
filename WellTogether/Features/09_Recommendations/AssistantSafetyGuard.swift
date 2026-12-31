@@ -11,6 +11,7 @@ import Foundation
 // │ Pure functions only, so they are easy to unit test.                      │
 // └──────────────────────────────────────────────────────────────────────────┘
 
+/// Looks for words about serious problems. Those questions get a fixed answer and are never sent to the AI.
 enum AssistantSafetyGuard {
 
     enum Concern: Equatable, CaseIterable {

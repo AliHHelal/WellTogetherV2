@@ -1,9 +1,11 @@
 import Foundation
 import Observation
 
+/// The food search: tabs, search text and online results.
 @Observable
 @MainActor
 final class FoodSearchViewModel {
+    /// The four food lists.
     enum Tab: String, CaseIterable, Hashable {
         case all = "All"
         case recent = "Recent"
@@ -27,6 +29,7 @@ final class FoodSearchViewModel {
     var searchesOnline: Bool { tab == .all && trimmedSearch.count >= 3 }
     var onlineKey: String { "\(trimmedSearch.lowercased())|\(tab.rawValue)|\(online.attempt)" }
 
+    /// Searches online and lets the store know the results.
     func searchOnline(store: NutritionStore) async {
         await online.run(isWanted: searchesOnline) { [library, trimmedSearch] in
             try await library.search(trimmedSearch)
@@ -34,6 +37,7 @@ final class FoodSearchViewModel {
         if case .results(let foods) = online.phase { store.show(foods) }
     }
 
+    /// Leaves out the online foods that are already in the app's list.
     func onlineFoods(from foods: [Food], store: NutritionStore) -> [Food] {
         let known = Set(store.foods.map(\.id))
         return foods.filter { !known.contains($0.id) }
@@ -41,6 +45,7 @@ final class FoodSearchViewModel {
 
     // MARK: The member's own and built-in foods
 
+    /// The foods of the chosen tab that match the search.
     func filteredFoods(from store: NutritionStore) -> [Food] {
         let source: [Food]
         switch tab {
@@ -66,6 +71,7 @@ final class FoodSearchViewModel {
     }
 }
 
+/// The form for adding or changing a diary entry.
 @Observable
 @MainActor
 final class AddFoodViewModel {
@@ -76,6 +82,7 @@ final class AddFoodViewModel {
     var showErrors: Bool = false
     private var loaded = false
 
+    /// Fills the form when an entry is edited. Runs only once.
     func loadIfNeeded(foodID: String, entryID: String?, from store: NutritionStore) {
         guard !loaded else { return }
         loaded = true
@@ -87,11 +94,13 @@ final class AddFoodViewModel {
         }
     }
 
+    /// Reads the amount. nil when it is not above 0.
     var parsedQuantity: Double? {
         guard let val = Format.parse(quantityText), val > 0 else { return nil }
         return val
     }
 
+    /// The message under the amount field.
     var quantityError: String? {
         guard showErrors else { return nil }
         guard let val = parsedQuantity else {
@@ -103,12 +112,14 @@ final class AddFoodViewModel {
         return nil
     }
 
+    /// The calories and macros for the amount typed so far.
     func previewTotals(for food: Food, store: NutritionStore) -> MacroTotals {
         let qty = parsedQuantity ?? 0
         let dummy = NutritionEntry(foodID: food.id, quantity: qty, unit: unit, meal: meal, date: date)
         return store.totals(for: dummy)
     }
 
+    /// Checks the amount, then adds the entry or updates it.
     func save(foodID: String, entryID: String?, into store: NutritionStore, env: AppEnvironment) -> Bool {
         showErrors = true
         guard let qty = parsedQuantity, qty <= 5000 else { return false }
@@ -125,6 +136,7 @@ final class AddFoodViewModel {
     }
 }
 
+/// The diary of one day.
 @Observable
 @MainActor
 final class MealDiaryViewModel {
@@ -135,6 +147,7 @@ final class MealDiaryViewModel {
         selectedDate = (date ?? Date()).startOfDay
     }
 
+    /// The day's foods sorted into meals, each with its calories.
     func groupedEntries(from store: NutritionStore) -> [(meal: MealCategory, entries: [NutritionEntry], calories: Double)] {
         let dayEntries = store.entries(on: selectedDate)
         return MealCategory.allCases.map { meal in
@@ -144,6 +157,7 @@ final class MealDiaryViewModel {
         }
     }
 
+    /// Deletes the entry after the member confirms.
     func confirmDelete(into store: NutritionStore) {
         guard let entry = pendingDeleteEntry else { return }
         store.remove(id: entry.id)
@@ -151,9 +165,11 @@ final class MealDiaryViewModel {
     }
 }
 
+/// The time filter of the nutrition history.
 @Observable
 @MainActor
 final class NutritionHistoryViewModel {
+    /// The periods the member can choose.
     enum Period: String, CaseIterable, Identifiable, Hashable {
         case week = "7 Days"
         case twoWeeks = "14 Days"
@@ -166,6 +182,7 @@ final class NutritionHistoryViewModel {
     var customStart: Date = Date().daysAgo(13)
     var customEnd: Date = Date()
 
+    /// The total of each day inside the chosen period, newest first.
     func dailySummaries(from store: NutritionStore) -> [(date: Date, totals: MacroTotals, count: Int)] {
         let allDates = Set(store.entries.map { $0.date.startOfDay }).sorted(by: >)
         let filteredDates: [Date]

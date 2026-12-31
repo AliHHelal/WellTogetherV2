@@ -3,8 +3,10 @@ import Foundation
 // Rule-based, explainable suggestions. No network, no medical data.
 // Everything it returns carries `reasons` so the UI can answer "Why this suggestion?".
 
+/// Makes the suggestions on the device with fixed rules. No AI is used here.
 enum RecommendationEngine {
 
+    /// One main workout, one quick workout and one suggestion for each interest.
     static func make(preferences prefs: RecommendationPreferences, exercises: [Exercise]) -> [Recommendation] {
         var result: [Recommendation] = []
         result.append(mainWorkout(prefs, exercises))
@@ -17,6 +19,7 @@ enum RecommendationEngine {
 
     // MARK: Workouts
 
+    /// A longer session gets more exercises.
     static func exerciseCount(for minutes: Int) -> Int {
         switch minutes {
         case ..<25: return 3
@@ -56,6 +59,7 @@ enum RecommendationEngine {
         return picked
     }
 
+    /// The main workout, made for the member's goal, level and equipment.
     private static func mainWorkout(_ prefs: RecommendationPreferences, _ exercises: [Exercise]) -> Recommendation {
         let pool = eligible(prefs, exercises)
         let count = exerciseCount(for: prefs.sessionMinutes)
@@ -99,6 +103,7 @@ enum RecommendationEngine {
         )
     }
 
+    /// A short workout with three easy exercises.
     private static func quickWorkout(_ prefs: RecommendationPreferences, _ exercises: [Exercise]) -> Recommendation {
         let pool = eligible(prefs, exercises).filter { $0.muscleGroup == .core || $0.muscleGroup == .fullBody || $0.equipment == .bodyweight }
         let picks = Array(pool.prefix(3))
@@ -126,6 +131,7 @@ enum RecommendationEngine {
 
     // MARK: Wellness habits
 
+    /// One habit suggestion for the chosen interest.
     private static func wellnessSuggestion(for interest: WellnessInterest, prefs: RecommendationPreferences) -> Recommendation {
         let (symbol, summary, approach): (String, String, [String]) = {
             switch interest {
@@ -169,6 +175,7 @@ enum RecommendationEngine {
 
 // MARK: - Mock assistant (no live AI service in the prototype)
 
+/// Simple built-in answers, used when the real AI cannot be reached.
 struct MockAssistantService: AssistantService {
 
     func generate(_ prompt: String) async -> String? { nil }
@@ -176,6 +183,7 @@ struct MockAssistantService: AssistantService {
     private let medicalWords = ["diagnos", "medic", "pill", "prescri", "injur", "pain", "chest", "dizzy",
                                 "faint", "pregnan", "disease", "symptom", "eating disorder", "depress", "suicid"]
 
+    /// Looks for known words in the question and gives a fitting tip.
     func reply(to message: String, context: Recommendation?) async -> String {
         try? await Task.sleep(nanoseconds: 700_000_000)
         let text = message.lowercased()

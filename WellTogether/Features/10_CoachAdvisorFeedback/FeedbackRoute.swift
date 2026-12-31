@@ -13,6 +13,7 @@ enum FeedbackRoute: FeatureRoute {
     case coachPlan(memberID: String)
     case advisorTargets(memberID: String)
 
+    /// Opens the right screen for each route.
     @ViewBuilder var destination: some View {
         switch self {
         case .inbox: FeedbackInboxView()
@@ -27,6 +28,7 @@ enum FeedbackRoute: FeatureRoute {
         }
     }
 
+    /// Example routes for the developer menu.
     static var samples: [FeedbackRoute] {
         [
             .inbox,

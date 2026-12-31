@@ -4,6 +4,7 @@ import SwiftUI
 // OWNER: Sayed Hadi
 // Replaces the member's daily targets. The member sees that their advisor set them and can change them.
 
+/// The screen where an advisor sets nutrition targets.
 struct AdvisorTargetsView: View {
     let memberID: String
 

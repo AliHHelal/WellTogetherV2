@@ -18,6 +18,7 @@ enum SharedRoute: FeatureRoute {
     case deleteAccount
     case trends
 
+    /// Opens the right screen for each route.
     @ViewBuilder var destination: some View {
         switch self {
         case .home: HomeDashboardView()
@@ -37,6 +38,7 @@ enum SharedRoute: FeatureRoute {
         }
     }
 
+    /// Example routes for the developer menu.
     static var samples: [SharedRoute] {
         [
             .home,

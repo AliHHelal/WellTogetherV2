@@ -16,6 +16,7 @@ import SwiftUI
 //
 // MVVM: ReportedContentViewModel builds the filtered list; this screen never changes a report.
 
+/// The screen with all reports.
 struct ReportedContentView: View {
     @Environment(ModerationStore.self) private var store
     @Environment(Router.self) private var router

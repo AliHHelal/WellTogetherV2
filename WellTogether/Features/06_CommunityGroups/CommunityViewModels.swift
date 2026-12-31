@@ -9,12 +9,14 @@ import Observation
 // │ The store is passed into each method, so a view model has no globals.    │
 // └──────────────────────────────────────────────────────────────────────────┘
 
+/// Whether anyone can join or the host must approve.
 enum GroupPrivacy: String, CaseIterable, Identifiable, Hashable {
     case publicGroup = "Public"
     case privateGroup = "Private"
 
     var id: String { rawValue }
 
+    /// The explanation shown under each choice.
     var explanation: String {
         switch self {
         case .publicGroup: return "Anyone can read about the group and join straight away."
@@ -23,6 +25,7 @@ enum GroupPrivacy: String, CaseIterable, Identifiable, Hashable {
     }
 }
 
+/// The group's privacy and member count, ready to show on screen.
 extension CommunityGroup {
     var privacyLabel: String { isPrivate ? "Private" : "Public" }
     var privacySymbol: String { isPrivate ? "lock.fill" : "globe" }
@@ -31,6 +34,7 @@ extension CommunityGroup {
 
 // MARK: - Discovery
 
+/// The search and the category filter in the list of groups.
 @MainActor
 @Observable
 final class CommunityDiscoveryViewModel {
@@ -54,6 +58,7 @@ final class CommunityDiscoveryViewModel {
 
 // MARK: - Group details (join / request)
 
+/// Joining a group, or asking to join a private one.
 @MainActor
 @Observable
 final class GroupDetailsViewModel {
@@ -87,6 +92,7 @@ final class GroupDetailsViewModel {
 
 // MARK: - Create group
 
+/// The form for creating or editing a group.
 @MainActor
 @Observable
 final class CreateGroupViewModel {
@@ -121,6 +127,7 @@ final class CreateGroupViewModel {
 
     // MARK: Validation (the store is passed in so a duplicate name can be detected)
 
+    /// The message under the name field.
     func nameError(community: CommunityStore) -> String? {
         guard showErrors else { return nil }
         let trimmed = name.trimmingCharacters(in: .whitespaces)
@@ -130,6 +137,7 @@ final class CreateGroupViewModel {
         return nil
     }
 
+    /// The message under the description.
     var aboutError: String? {
         guard showErrors else { return nil }
         let trimmed = about.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -138,6 +146,7 @@ final class CreateGroupViewModel {
         return nil
     }
 
+    /// The message under the guidelines.
     var guidelinesError: String? {
         guard showErrors else { return nil }
         let trimmed = guidelines.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -146,6 +155,7 @@ final class CreateGroupViewModel {
         return nil
     }
 
+    /// True when the group can be saved.
     func isValid(community: CommunityStore) -> Bool {
         let trimmedName = name.trimmingCharacters(in: .whitespaces)
         let trimmedAbout = about.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -182,6 +192,7 @@ final class CreateGroupViewModel {
 
 // MARK: - Members
 
+/// One person in the member list.
 struct GroupMemberRow: Identifiable, Hashable {
     let id: String
     let name: String
@@ -192,6 +203,7 @@ struct GroupMemberRow: Identifiable, Hashable {
     var roleLabel: String { isHost ? "Host" : "Member" }
 }
 
+/// The member list, with the host first.
 @MainActor
 @Observable
 final class GroupMembersViewModel {

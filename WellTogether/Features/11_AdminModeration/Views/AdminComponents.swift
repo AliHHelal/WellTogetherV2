@@ -19,6 +19,7 @@ struct PriorityPill: View {
     }
 }
 
+/// Shows whether a report is open or resolved.
 struct ReportStatusPill: View {
     let status: Report.Status
 
@@ -70,7 +71,9 @@ struct AdminAvatar: View {
     }
 }
 
+/// Text about the account's status.
 extension ManagedAccount {
+    /// Until when the account is suspended, or "Active".
     var statusText: String {
         if isSuspended, let until = suspendedUntil { return "Suspended until \(until.dayMonth)" }
         return "Active"

@@ -9,6 +9,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
     }
 }
 
+/// The starting point of the app.
 @main
 struct WellTogetherApp: App {
     @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate

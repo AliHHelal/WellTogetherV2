@@ -14,6 +14,7 @@ struct CloudDocument {
     let data: [String: Any]
 }
 
+/// One answer from the database, and whether it came from the phone's own copy.
 struct CloudSnapshot {
     var documents: [CloudDocument]
     /// True while the phone is offline or the first answer from the server has not arrived yet.
@@ -22,6 +23,7 @@ struct CloudSnapshot {
 
 /// A collection (with optional filters) or a single document.
 struct CloudQuery {
+    /// The conditions a search can use.
     enum Filter {
         case equal(String, Any)
         case arrayContains(String, Any)
@@ -44,6 +46,7 @@ enum CloudValue {
     case deleteField
 }
 
+/// One change to a document: save, update or delete.
 enum CloudWrite {
     /// Creates or replaces the whole document.
     case set(String, [String: Any])
@@ -51,6 +54,7 @@ enum CloudWrite {
     case update(String, [String: Any])
     case delete(String)
 
+    /// The address of the document that this change is for.
     var path: String {
         switch self {
         case .set(let path, _), .update(let path, _), .delete(let path): return path
@@ -62,6 +66,7 @@ protocol CloudListener: AnyObject {
     func stop()
 }
 
+/// What the app needs from a database. Firestore is the real one, and tests use one in memory.
 protocol CloudDatabase: AnyObject {
     /// All writes succeed or none do. Works offline: the change shows at once and is sent later.
     func commit(_ writes: [CloudWrite], completion: @escaping (Error?) -> Void)
@@ -71,6 +76,7 @@ protocol CloudDatabase: AnyObject {
     func fetch(_ query: CloudQuery, completion: @escaping (Result<[CloudDocument], Error>) -> Void)
 }
 
+/// Async versions of the calls above, for code that must wait for the result.
 extension CloudDatabase {
     /// Waits for the server. Only use it where the next step needs the result (sign up, delete account).
     func commit(_ writes: [CloudWrite]) async throws {
@@ -88,6 +94,7 @@ extension CloudDatabase {
         }
     }
 
+    /// Reads one document and turns it into a Swift type. nil when it does not exist.
     func fetchValue<T: Decodable & Sendable>(_ type: T.Type, at path: String) async throws -> T? {
         try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<T?, Error>) in
             fetch(CloudQuery(path: path)) { result in
@@ -105,6 +112,7 @@ extension CloudDatabase {
 enum CloudCoder {
     private static let dateTag = "\u{1}date:"
 
+    /// Turns a Swift value into Firestore fields. Dates are marked so they are saved as real dates.
     static func encode<T: Encodable>(_ value: T) -> [String: Any]? {
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .custom { date, encoder in
@@ -116,6 +124,7 @@ enum CloudCoder {
         return object.mapValues(untagged)
     }
 
+    /// Turns Firestore fields back into a Swift value. nil when the fields do not fit.
     static func decode<T: Decodable>(_ type: T.Type, from fields: [String: Any]) -> T? {
         guard let object = tagged(fields), JSONSerialization.isValidJSONObject(object),
               let data = try? JSONSerialization.data(withJSONObject: object) else { return nil }
@@ -134,11 +143,13 @@ enum CloudCoder {
         dateTag + String(format: "%.6f", date.timeIntervalSince1970)
     }
 
+    /// Reads a marked date. nil for any other text.
     private static func date(from text: String) -> Date? {
         guard text.hasPrefix(dateTag) else { return nil }
         return Double(text.dropFirst(dateTag.count)).map { Date(timeIntervalSince1970: $0) }
     }
 
+    /// Replaces every marked date with a real one, also inside lists and maps.
     private static func untagged(_ value: Any) -> Any {
         if let text = value as? String { return date(from: text) ?? text }
         if let list = value as? [Any] { return list.map(untagged) }

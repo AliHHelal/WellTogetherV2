@@ -6,6 +6,7 @@ import SwiftUI
 /// Numbers that are put INTO a text field. `Format.number` adds a thousands separator ("1,500"), which
 /// `Format.parse` reads back as a decimal point (1.5), so a form must never be filled with it.
 enum FieldText {
+    /// The number as plain text for an input field, without a thousands separator.
     static func number(_ value: Double, decimals: Int = 0) -> String {
         let scale = [1.0, 10.0, 100.0][min(max(decimals, 0), 2)]
         let rounded = (value * scale).rounded() / scale
@@ -13,6 +14,7 @@ enum FieldText {
     }
 }
 
+/// The goal's numbers as text in the member's own units.
 extension WellnessGoal {
     /// "1,500 ml" · "7.5 hours" · "20 minutes"
     func valueText(_ value: Double, settings: SettingsStore) -> String {

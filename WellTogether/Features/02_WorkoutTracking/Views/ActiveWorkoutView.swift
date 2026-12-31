@@ -23,6 +23,7 @@ import SwiftUI
 //   • Finish Workout button — Reviews duration, sets and volume before saving
 //     → Workout Summary.
 
+/// The screen shown during a workout.
 struct ActiveWorkoutView: View {
     @Environment(WorkoutStore.self) private var workouts
     @Environment(SettingsStore.self) private var settings
@@ -125,6 +126,7 @@ struct ActiveWorkoutView: View {
     }
 }
 
+/// One set: weight, repetitions and a button to mark it done.
 struct ActiveSetRow: View {
     let number: Int
     let set: WorkoutSet

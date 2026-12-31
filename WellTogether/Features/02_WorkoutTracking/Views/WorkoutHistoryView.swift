@@ -20,6 +20,7 @@ import SwiftUI
 //     Analytics.
 //   • Start Another Workout — Begins a new session → Exercise Library.
 
+/// The screen with all saved workouts.
 struct WorkoutHistoryView: View {
     @Environment(WorkoutStore.self) private var workouts
     @Environment(SettingsStore.self) private var settings

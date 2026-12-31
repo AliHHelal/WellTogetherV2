@@ -58,7 +58,9 @@ struct WTScreen<Accessory: View, Content: View>: View {
     }
 }
 
+/// A shorter way to make a screen that has nothing next to its title.
 extension WTScreen where Accessory == EmptyView {
+    /// Uses an empty view as the accessory.
     init(title: String, subtitle: String? = nil, @ViewBuilder content: @escaping () -> Content) {
         self.title = title
         self.subtitle = subtitle

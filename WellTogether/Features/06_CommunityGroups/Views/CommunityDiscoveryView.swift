@@ -20,6 +20,7 @@ import SwiftUI
 //
 // MVVM: search + category filtering live in CommunityDiscoveryViewModel; data in CommunityStore.
 
+/// The screen for finding groups.
 struct CommunityDiscoveryView: View {
     @Environment(CommunityStore.self) private var community
     @Environment(Router.self) private var router
@@ -64,6 +65,7 @@ struct CommunityDiscoveryView: View {
     }
 }
 
+/// One group in the list.
 private struct GroupCard: View {
     let group: CommunityGroup
     @Environment(CommunityStore.self) private var community

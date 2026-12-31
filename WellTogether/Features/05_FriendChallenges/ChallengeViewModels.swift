@@ -14,6 +14,7 @@ import Observation
 
 // MARK: - Shared formatting
 
+/// The challenge's amounts, icon and dates, ready to show on screen.
 extension Challenge {
     /// "31,200 steps"
     func amountText(_ value: Double) -> String {
@@ -30,6 +31,7 @@ extension Challenge {
     var dateRangeText: String { "\(startDate.dayMonth) – \(endDate.dayMonth)" }
 }
 
+/// Turns challenge numbers into text and checks the typed ones.
 enum ChallengeFormat {
     /// A number for a text field, with no thousands separator ("70000"). "70,000" would be read back as 70.
     static func field(_ value: Double) -> String {
@@ -49,6 +51,7 @@ enum ChallengeFormat {
     }
 }
 
+/// The person's name, or "You" for the member.
 enum ChallengeNames {
     /// "You" for the signed-in member, otherwise the name from the people directory.
     static func display(_ memberID: String, social: SocialStore) -> String {
@@ -58,6 +61,7 @@ enum ChallengeNames {
 
 // MARK: - Create Challenge
 
+/// The form for creating or editing a challenge.
 @MainActor
 @Observable
 final class CreateChallengeViewModel {
@@ -80,12 +84,14 @@ final class CreateChallengeViewModel {
     /// Names of my other active challenges, in lower case.
     private var takenNames: Set<String> = []
 
+    /// The names of my other active challenges, so a name is not used twice.
     private func loadTakenNames(from store: ChallengeStore, except challengeID: String? = nil) {
         takenNames = Set(store.challenges
             .filter { $0.hostID == ChallengeStore.meID && $0.status == .active && $0.id != challengeID }
             .map { $0.name.lowercased() })
     }
 
+    /// Changes the type and fills in its usual target.
     func setType(_ new: ChallengeType) {
         guard new != type else { return }
         type = new
@@ -140,6 +146,7 @@ final class CreateChallengeViewModel {
 
     var isValid: Bool { nameProblem == nil && targetProblem == nil && dateProblem == nil }
 
+    /// What is wrong with the name, or nil when it is fine.
     private var nameProblem: String? {
         let trimmed = name.trimmingCharacters(in: .whitespaces)
         if trimmed.isEmpty { return "Give your challenge a name." }
@@ -151,6 +158,7 @@ final class CreateChallengeViewModel {
         return nil
     }
 
+    /// What is wrong with the target, or nil when it is fine.
     private var targetProblem: String? {
         guard canChangeTarget else { return nil }   // it stays the same
         if let problem = ChallengeFormat.numberProblem(targetText, type: type, example: type.defaultTarget) { return problem }
@@ -161,6 +169,7 @@ final class CreateChallengeViewModel {
         return nil
     }
 
+    /// What is wrong with the dates, or nil when they are fine.
     private var dateProblem: String? {
         let start = startDate.startOfDay, end = endDate.startOfDay, today = Date().startOfDay
         if canChangeStart && start < today { return "The start date can't be in the past." }
@@ -170,6 +179,7 @@ final class CreateChallengeViewModel {
         return nil
     }
 
+    /// Puts the checked form into a draft for the next step.
     private func makeDraft() -> ChallengeDraft? {
         guard let target = Format.parse(targetText) else { return nil }
         return ChallengeDraft(
@@ -197,6 +207,7 @@ final class CreateChallengeViewModel {
 
 // MARK: - Invite Friends
 
+/// Choosing friends to invite.
 @MainActor
 @Observable
 final class InviteFriendsViewModel {
@@ -225,6 +236,7 @@ final class InviteFriendsViewModel {
         return social.friends.filter { challenge.totals[$0.id] != nil || challenge.pendingInviteeIDs.contains($0.id) }
     }
 
+    /// The text that counts the chosen friends.
     var countText: String {
         switch selected.count {
         case 0: return "No friends selected yet"
@@ -247,6 +259,7 @@ final class InviteFriendsViewModel {
 
 // MARK: - Challenge Details (progress entry)
 
+/// Adding progress on the challenge screen.
 @MainActor
 @Observable
 final class ChallengeDetailsViewModel {
@@ -287,6 +300,7 @@ final class ChallengeDetailsViewModel {
 
 // MARK: - Results
 
+/// The text used when a finished challenge is shared.
 enum ChallengeResultsSummary {
     /// "I finished 2nd in Weekend Warriors with 4 workouts …" — pre-fills Create Post.
     static func shareText(for challenge: Challenge, rank: Int?, total: Double) -> String {

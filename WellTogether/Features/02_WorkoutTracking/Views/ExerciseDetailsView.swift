@@ -21,6 +21,7 @@ import SwiftUI
 //   • Choose another exercise — Returns to the library without adding →
 //     Exercise Library.
 
+/// The screen with an exercise's picture, steps and planned sets.
 struct ExerciseDetailsView: View {
     let exerciseID: String
     @Environment(WorkoutStore.self) private var workouts
@@ -121,6 +122,7 @@ struct ExerciseDetailsView: View {
     }
 }
 
+/// One planned set with its weight and repetitions.
 private struct PlannedSetRow: View {
     let number: Int
     let set: WorkoutSet

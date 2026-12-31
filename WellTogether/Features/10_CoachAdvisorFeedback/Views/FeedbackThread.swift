@@ -4,6 +4,7 @@ import SwiftUI
 // OWNER: Sayed Hadi
 // Used by the member (Feedback Details) and by the staff member who wrote the message (Sent Feedback).
 
+/// The replies under a message, and the box for a new one.
 struct FeedbackThread: View {
     let messageID: String
     let viewerIsMember: Bool

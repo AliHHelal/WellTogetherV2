@@ -116,6 +116,7 @@ struct SelectableChip: View {
 struct FlowLayout: Layout {
     var spacing: CGFloat = 8
 
+    /// Works out the space needed when the items wrap onto new lines.
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         let maxWidth = proposal.width ?? .infinity
         var x: CGFloat = 0
@@ -137,6 +138,7 @@ struct FlowLayout: Layout {
         return CGSize(width: usedWidth, height: y + rowHeight)
     }
 
+    /// Places the items from left to right and starts a new line when one is full.
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
         var x = bounds.minX
         var y = bounds.minY
@@ -158,6 +160,7 @@ struct FlowLayout: Layout {
 
 // MARK: - Toggle row
 
+/// A title and subtitle with a switch.
 struct ToggleRow: View {
     let title: String
     var subtitle: String? = nil

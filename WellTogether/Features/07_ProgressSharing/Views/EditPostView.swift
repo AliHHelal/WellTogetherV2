@@ -4,6 +4,7 @@ import SwiftUI
 // OWNER: Sayed Hadi
 // Only the text can change. Who can see the post and its attachments stay the same.
 
+/// The screen for changing my own post.
 struct EditPostView: View {
     let postID: String
 
@@ -49,6 +50,7 @@ struct EditPostView: View {
         .task { text = post?.text ?? "" }
     }
 
+    /// Saves the new text, or shows why it was refused.
     private func save() {
         do {
             try social.updateOwnPost(postID, text: text)

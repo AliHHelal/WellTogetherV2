@@ -20,6 +20,7 @@ final class CloudStatus {
 /// A document that only holds a list of ids.
 struct IDList: Codable, Equatable { var ids: [String] }
 
+/// Shared by all cloud sync classes: who is signed in, and how to send, watch and notify.
 final class CloudContext {
     static let me = "me"
 
@@ -34,6 +35,7 @@ final class CloudContext {
     private(set) var waitingFor: Set<String> = []
     var onReady: (() -> Void)?
 
+    /// Remembers the signed-in user, the role and the database.
     init(database: CloudDatabase, uid: String, role: UserRole, displayName: String, status: CloudStatus) {
         self.database = database
         self.uid = uid
@@ -54,6 +56,7 @@ final class CloudContext {
 
     func wait(for name: String) { waitingFor.insert(name) }
 
+    /// Marks one list as loaded. When the last one arrives, the app can open.
     func arrived(_ name: String) {
         guard waitingFor.remove(name) != nil, waitingFor.isEmpty else { return }
         onReady?()
@@ -104,6 +107,7 @@ final class CloudContext {
         status.problem = Self.message(for: error)
     }
 
+    /// Turns a Firestore error into a message the user understands.
     static func message(for error: Error) -> String {
         // Firestore error codes: 7 = permission denied, 8 = daily free limit reached, 14 = unavailable.
         switch (error as NSError).code {
@@ -137,6 +141,7 @@ private final class RetryingListener: CloudListener {
     private var listener: CloudListener?
     private var isStopped = false
 
+    /// Starts listening straight away and remembers how many times it may try again.
     init(retries: Int, start: @escaping (@escaping (Error) -> Void) -> CloudListener?, onFailure: @escaping (Error) -> Void) {
         self.retries = retries
         self.start = start
@@ -144,11 +149,13 @@ private final class RetryingListener: CloudListener {
         begin()
     }
 
+    /// Opens the listener, unless it was already stopped.
     private func begin() {
         guard !isStopped else { return }
         listener = start { [weak self] error in self?.failed(error) }
     }
 
+    /// After an error, waits 2 seconds and tries again. Reports the error when no tries are left.
     private func failed(_ error: Error) {
         guard !isStopped else { return }
         listener?.stop()
@@ -157,6 +164,7 @@ private final class RetryingListener: CloudListener {
         DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in self?.begin() }
     }
 
+    /// Stops listening for good.
     func stop() {
         isStopped = true
         listener?.stop()

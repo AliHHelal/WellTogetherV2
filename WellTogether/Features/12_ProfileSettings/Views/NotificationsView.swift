@@ -6,12 +6,14 @@ import SwiftUI
 // Unread notifications that route to the relevant feature. Marking all as read does not change a
 // feedback message's own read status.
 
+/// The filters above the list.
 private enum NotificationFilter: Hashable, CaseIterable {
     case all, unread
 
     var label: String { self == .all ? "All" : "Unread" }
 }
 
+/// The screen with all notifications.
 struct NotificationsView: View {
     @Environment(NotificationStore.self) private var notifications
     @Environment(Router.self) private var router
@@ -50,12 +52,14 @@ struct NotificationsView: View {
         .wtBackPill("Home Dashboard")
     }
 
+    /// Marks the notification as read and opens its screen.
     private func open(_ item: AppNotification) {
         notifications.markRead(item.id)
         if let route = item.destination { router.push(route) }
     }
 }
 
+/// One notification in the list.
 private struct NotificationRow: View {
     let item: AppNotification
     let action: () -> Void

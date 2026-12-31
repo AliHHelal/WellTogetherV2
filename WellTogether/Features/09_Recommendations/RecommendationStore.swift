@@ -11,6 +11,7 @@ import Observation
 // │   MockAssistantService when it is nil.                                   │
 // └──────────────────────────────────────────────────────────────────────────┘
 
+/// Keeps the preferences, the suggestions and the chat.
 @Observable
 final class RecommendationStore {
     private(set) var preferences: RecommendationPreferences
@@ -26,6 +27,7 @@ final class RecommendationStore {
     /// Off until the member turns it on: only then are weekly totals sent to the AI service.
     private(set) var sharesTotals: Bool
 
+    /// Uses the real AI when the Worker's address is set, and the built-in answers when it is not.
     @ObservationIgnored private var assistant: any AssistantService = {
         guard let url = AppConfig.aiProxyURL else { return MockAssistantService() }
         return RemoteAssistantService(endpoint: url, clientToken: AppConfig.aiClientToken)
@@ -39,6 +41,7 @@ final class RecommendationStore {
     private static let ratingsKey = "recommendations.ratings"
     private static let sharesKey = "recommendations.sharesTotals"
 
+    /// Loads the saved preferences, or starts with the onboarding answers.
     init(profile: UserProfile) {
         hiddenIDs = Persistence.load(Set<String>.self, key: Self.hiddenKey) ?? []
         ratings = Persistence.load([String: SuggestionRating].self, key: Self.ratingsKey) ?? [:]
@@ -69,6 +72,7 @@ final class RecommendationStore {
 
     // MARK: Preferences
 
+    /// Saves the preferences. New ones also bring hidden suggestions back.
     func save(_ updated: RecommendationPreferences) {
         if updated != preferences { showHidden() }
         preferences = updated
@@ -98,11 +102,13 @@ final class RecommendationStore {
 
     // MARK: Hide / rate
 
+    /// Hides one suggestion.
     func hide(_ id: String) {
         hiddenIDs.insert(id)
         Persistence.save(hiddenIDs, key: Self.hiddenKey)
     }
 
+    /// Shows all hidden suggestions again.
     func showHidden() {
         hiddenIDs = []
         Persistence.save(hiddenIDs, key: Self.hiddenKey)
@@ -116,6 +122,7 @@ final class RecommendationStore {
 
     // MARK: Weekly review
 
+    /// Saves whether the member agreed to share the weekly totals with the AI.
     func setSharesTotals(_ isOn: Bool) {
         sharesTotals = isOn
         Persistence.save(isOn, key: Self.sharesKey)
@@ -130,6 +137,7 @@ final class RecommendationStore {
 
     // MARK: Assistant chat (kept in memory only: closing the app or logging out deletes it)
 
+    /// Starts an empty chat.
     func clearConversation() {
         messages = []
         contextID = nil

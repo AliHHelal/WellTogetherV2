@@ -5,6 +5,7 @@ import SwiftUI
 // Saved workouts the member can start, plan for a day, edit or delete.
 // Routines from a coach or the AI assistant show where they came from.
 
+/// The screen with the routines and the planned days.
 struct RoutinesView: View {
     @Environment(PlanStore.self) private var plans
     @Environment(WorkoutStore.self) private var workouts
@@ -50,6 +51,7 @@ struct RoutinesView: View {
         .wtBackPill("Workout")
     }
 
+    /// One planned day.
     private func plannedRow(_ item: ScheduledWorkout) -> some View {
         WTCard(padding: 12) {
             HStack(spacing: WTSpace.m) {
@@ -65,6 +67,7 @@ struct RoutinesView: View {
         }
     }
 
+    /// One routine with its exercises and buttons.
     private func card(_ routine: WorkoutRoutine) -> some View {
         WTCard {
             VStack(alignment: .leading, spacing: WTSpace.m) {
@@ -109,6 +112,7 @@ struct RoutinesView: View {
         }
     }
 
+    /// The question shown before a routine is deleted.
     @ViewBuilder
     private var dialogs: some View {
         if let routine = pendingDelete {
@@ -128,6 +132,7 @@ struct RoutinesView: View {
         }
     }
 
+    /// Plans the routine for the chosen day, and says so if it was already planned.
     private func plan(_ routine: WorkoutRoutine) {
         if plans.plan(routineID: routine.id, on: planDay) {
             message = ("\(routine.name) is planned for \(planDay.shortDay).", .success)
@@ -137,6 +142,7 @@ struct RoutinesView: View {
         }
     }
 
+    /// Starts a workout from the routine.
     private func start(_ routine: WorkoutRoutine) {
         // Starting a routine that is planned for today completes that plan when it is saved.
         let planned = plans.scheduled(on: Date()).first { $0.routineID == routine.id && !$0.isCompleted }

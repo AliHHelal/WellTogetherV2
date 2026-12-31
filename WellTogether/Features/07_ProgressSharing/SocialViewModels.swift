@@ -7,6 +7,7 @@ import Observation
 
 // MARK: - Create Post
 
+/// The form for a new post.
 @MainActor
 @Observable
 final class CreatePostViewModel {
@@ -17,6 +18,7 @@ final class CreatePostViewModel {
     var photoURL: URL? = nil
     var isUploadingPhoto = false
 
+    /// Starts with what the other screen filled in, for example a workout to share.
     init(draft: PostDraft) {
         var start = draft
         if start.groupID != nil { start.audience = .group }   // a group draft is always a group post
@@ -29,6 +31,7 @@ final class CreatePostViewModel {
     var challengeID: String? { draft.challengeID }
     var badgeID: String? { draft.attachedBadgeID }
 
+    /// The text of the post. Typing removes the last error.
     var text: String {
         get { draft.text }
         set {
@@ -41,6 +44,7 @@ final class CreatePostViewModel {
     var isOverLimit: Bool { characterCount > SocialStore.maxPostLength }
     var counterText: String { "\(characterCount) / \(SocialStore.maxPostLength)" }
 
+    /// The message under the text: empty, too long, or offensive words.
     var textError: String? {
         guard showErrors else { return isOverLimit ? "Keep it to \(SocialStore.maxPostLength) characters or fewer." : nil }
         if characterCount == 0 { return "Write something before posting." }
@@ -48,6 +52,7 @@ final class CreatePostViewModel {
         return TextFilter.isClean(draft.text) ? nil : TextFilter.message
     }
 
+    /// The message shown when no group is chosen.
     var groupError: String? {
         guard showErrors, draft.audience == .group, draft.groupID == nil else { return nil }
         return "Choose one of your groups."
@@ -55,12 +60,14 @@ final class CreatePostViewModel {
 
     var hasEdits: Bool { draft != original || photoURL != nil }
 
+    /// Changes who can see the post.
     func setAudience(_ audience: PostAudience) {
         guard !isGroupLocked else { return }
         draft.audience = audience
         if audience != .group { draft.groupID = nil }
     }
 
+    /// Chooses the group for the post.
     func chooseGroup(_ groupID: String) {
         guard !isGroupLocked else { return }
         draft.audience = .group
@@ -93,6 +100,7 @@ final class CreatePostViewModel {
 
 // MARK: - Comment composer
 
+/// The comment box: writing a new comment or editing one.
 @MainActor
 @Observable
 final class CommentComposerViewModel {
@@ -104,11 +112,13 @@ final class CommentComposerViewModel {
     /// The comment being changed. nil = writing a new one.
     private(set) var editing: PostComment? = nil
 
+    /// Puts the comment in the box so it can be changed.
     func beginEdit(_ comment: PostComment) {
         editing = comment
         text = comment.text
     }
 
+    /// Stops editing and empties the box.
     func cancelEdit() {
         editing = nil
         text = ""
@@ -119,6 +129,7 @@ final class CommentComposerViewModel {
     var canSend: Bool { characterCount > 0 && characterCount <= SocialStore.maxCommentLength }
     var counterText: String { "\(characterCount) / \(SocialStore.maxCommentLength)" }
 
+    /// Typing removes the old messages.
     func textChanged() {
         error = nil
         if !text.isEmpty { confirmation = nil }   // sending clears the field; keep its confirmation visible
@@ -149,6 +160,7 @@ final class CommentComposerViewModel {
 
 // MARK: - Report (posts, comments, profiles)
 
+/// The reasons a member can choose when reporting.
 enum ReportReason: String, CaseIterable, Identifiable, Hashable {
     case spam = "Spam"
     case harassment = "Harassment"
@@ -172,6 +184,7 @@ struct ReportTarget: Identifiable, Hashable {
 
     var id: String { "\(kind.rawValue)-\(contentID ?? reportedUserID)" }
 
+    /// The title of the report window.
     var title: String {
         switch kind {
         case .post: return "Report this post"
@@ -181,9 +194,11 @@ struct ReportTarget: Identifiable, Hashable {
     }
 }
 
+/// The report form.
 @MainActor
 @Observable
 final class ReportViewModel {
+    /// The result of sending a report.
     enum Outcome: Equatable {
         case sent
         case duplicate
@@ -196,6 +211,7 @@ final class ReportViewModel {
     var details = ""
     private(set) var showErrors = false
 
+    /// The message shown when no reason is chosen.
     var reasonError: String? {
         guard showErrors, reason == nil else { return nil }
         return "Choose a reason."
@@ -205,6 +221,7 @@ final class ReportViewModel {
         details.count > Self.maxDetails ? "Keep details to \(Self.maxDetails) characters." : nil
     }
 
+    /// Empties the form.
     func reset() {
         reason = nil
         details = ""
@@ -228,11 +245,13 @@ final class ReportViewModel {
 
 // MARK: - Friends List
 
+/// The search in the friends list.
 @MainActor
 @Observable
 final class FriendsListViewModel {
     var query = ""
 
+    /// The friends who match the search, from A to Z.
     func filteredFriends(_ friends: [Member]) -> [Member] {
         let q = query.trimmingCharacters(in: .whitespaces).lowercased()
         let sorted = friends.sorted { $0.displayName < $1.displayName }

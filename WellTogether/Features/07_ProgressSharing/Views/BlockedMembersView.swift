@@ -3,6 +3,7 @@ import SwiftUI
 // Blocked Members — Community & Social Feed (Sprint 4)
 // OWNER: Sayed Hadi
 
+/// The screen with the people I blocked.
 struct BlockedMembersView: View {
     @Environment(BlockStore.self) private var blocks
     @Environment(SocialStore.self) private var social

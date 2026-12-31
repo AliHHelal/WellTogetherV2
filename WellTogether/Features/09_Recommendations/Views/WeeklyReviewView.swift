@@ -4,6 +4,7 @@ import SwiftUI
 // OWNER: Ali Hussain
 // Summary of the last 7 days and a workout plan the member can keep. Violet is the AI colour.
 
+/// The screen about the member's week.
 struct WeeklyReviewView: View {
     @Environment(AppEnvironment.self) private var env
     @Environment(RecommendationStore.self) private var recommendations
@@ -28,6 +29,7 @@ struct WeeklyReviewView: View {
 
     // MARK: Permission
 
+    /// The switch for the AI. Nothing is shared while it is off.
     private func permissionCard(_ totals: WeeklyLogSummary) -> some View {
         WTCard {
             VStack(alignment: .leading, spacing: 10) {
@@ -46,6 +48,7 @@ struct WeeklyReviewView: View {
 
     // MARK: Summary
 
+    /// The summary of the week.
     @ViewBuilder
     private func summarySection(_ totals: WeeklyLogSummary) -> some View {
         SectionLabel("Summary")
@@ -68,6 +71,7 @@ struct WeeklyReviewView: View {
 
     // MARK: Plan
 
+    /// The suggested workout plan and the button to save it.
     @ViewBuilder
     private func planSection(_ totals: WeeklyLogSummary) -> some View {
         SectionLabel("Workout plan")
@@ -106,11 +110,13 @@ struct WeeklyReviewView: View {
             .font(.footnote).foregroundStyle(WTColor.textSecondary)
     }
 
+    /// Sets, repetitions and weight as text.
     private func detail(_ item: RoutineExercise) -> String {
         let base = "\(item.sets) × \(item.reps)"
         return item.loadKg > 0 ? "\(base) · \(settings.weightText(item.loadKg))" : base
     }
 
+    /// A card that says whether AI or the device made the text.
     private func resultCard<Content: View>(isAI: Bool, @ViewBuilder content: @escaping () -> Content) -> some View {
         WTCard(tint: isAI ? WTColor.violet.opacity(0.08) : nil) {
             VStack(alignment: .leading, spacing: 10) {

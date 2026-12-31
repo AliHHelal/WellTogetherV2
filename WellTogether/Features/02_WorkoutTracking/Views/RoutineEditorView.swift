@@ -3,6 +3,7 @@ import SwiftUI
 // Create / Edit Routine — Workout Tracking (Sprint 4)
 // OWNER: Amjad Hussain
 
+/// The screen for creating or editing a routine.
 struct RoutineEditorView: View {
     let routineID: String?
 
@@ -64,6 +65,7 @@ struct RoutineEditorView: View {
         if vm.hasChanges { showLeaveConfirm = true } else { router.pop() }
     }
 
+    /// One exercise with its sets, repetitions and weight.
     private func row(_ item: RoutineExercise) -> some View {
         WTCard {
             VStack(alignment: .leading, spacing: WTSpace.s) {

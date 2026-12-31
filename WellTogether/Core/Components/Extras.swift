@@ -33,6 +33,7 @@ struct WTBackPill: ViewModifier {
         return name.count <= 24 ? name : "Back"
     }
 
+    /// Hides the system back button and shows the app's own pill in its place.
     func body(content: Content) -> some View {
         content
             .navigationBarBackButtonHidden(true)
@@ -48,6 +49,7 @@ struct WTBackPill: ViewModifier {
             }
     }
 
+    /// The back pill: an arrow and the name of the screen it returns to.
     private var pill: some View {
         Button {
             if let action { action() } else { router.pop() }
@@ -67,6 +69,7 @@ struct WTBackPill: ViewModifier {
     }
 }
 
+/// Lets any screen add the back pill in one line.
 extension View {
     /// Glass back pill in the navigation bar.
     func wtBackPill(_ title: String) -> some View {
@@ -187,6 +190,7 @@ struct WTConfirmDialog: View {
 
 // MARK: - Checkbox row
 
+/// A row with a check mark, used in lists of choices.
 struct CheckRow: View {
     let title: String
     let isChecked: Bool
@@ -211,6 +215,7 @@ struct CheckRow: View {
 
 // MARK: - Date helpers used by several screens
 
+/// Date helpers shared by the screens.
 extension Date {
     private static let compactDayFormatter: DateFormatter = {
         let f = DateFormatter()

@@ -10,6 +10,7 @@ enum CommunityRoute: FeatureRoute {
     case groupMembers(groupID: String)
     case editGroup(groupID: String)
 
+    /// Opens the right screen for each route.
     @ViewBuilder var destination: some View {
         switch self {
         case .discovery: CommunityDiscoveryView()
@@ -21,6 +22,7 @@ enum CommunityRoute: FeatureRoute {
         }
     }
 
+    /// Example routes for the developer menu.
     static var samples: [CommunityRoute] {
         [
             .discovery,

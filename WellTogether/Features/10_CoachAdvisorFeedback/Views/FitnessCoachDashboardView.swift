@@ -22,6 +22,7 @@ import SwiftUI
 //     guidance → Member Progress (coach context).
 //   • Log Out button — Ends the role session → Login.
 
+/// The coach's first screen.
 struct FitnessCoachDashboardView: View {
     @Environment(SessionStore.self) private var session
     @Environment(SocialStore.self) private var social
@@ -39,6 +40,7 @@ struct FitnessCoachDashboardView: View {
             .staffOnly(.coach)
     }
 
+    /// The coach's members with a short training summary.
     private var rows: [StaffMemberRow] {
         StaffRoster.members(for: .coach, meName: profile.profile.displayName, social: social).map { member -> StaffMemberRow in
             let training = CoachDataAccess.training(for: member.id, period: .week, workouts: workouts,

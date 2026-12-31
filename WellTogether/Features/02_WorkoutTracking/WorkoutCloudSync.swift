@@ -12,6 +12,7 @@ final class WorkoutCloudSync: FeatureSync {
     private let schedule: SyncedCollection<ScheduledWorkout>
     private let activity: SyncedCollection<ActivityDay>
 
+    /// Connects each list with the member's own collection in Firestore.
     init(env: AppEnvironment, context: CloudContext) {
         self.env = env
         self.context = context
@@ -22,6 +23,7 @@ final class WorkoutCloudSync: FeatureSync {
         activity = SyncedCollection(context.mine("activity"), context: context)
     }
 
+    /// Loads the member's data, then sends every later change to Firestore.
     func start() {
         guard context.role == .member else { return }
         sessions.start { [weak self] in self?.env.workouts.apply(sessions: Array($0.values)) }
@@ -49,6 +51,7 @@ final class WorkoutCloudSync: FeatureSync {
         }
     }
 
+    /// Stops listening for changes.
     func stop() {
         sessions.stop()
         exercises.stop()

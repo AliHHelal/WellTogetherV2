@@ -10,6 +10,7 @@ import Observation
 // │ Nothing here writes to workout history. Only WorkoutStore.save does.     │
 // └──────────────────────────────────────────────────────────────────────────┘
 
+/// Keeps the member's routines and the days they are planned for.
 @Observable
 final class PlanStore {
     static let maxNameLength = 40
@@ -22,11 +23,13 @@ final class PlanStore {
 
     private static let key = "plans.v1"
 
+    /// What is saved on the device.
     private struct Snapshot: Codable {
         var routines: [WorkoutRoutine]
         var schedule: [ScheduledWorkout]
     }
 
+    /// Loads the saved routines and planned days.
     init() {
         let saved = Persistence.load(Snapshot.self, key: Self.key)
         routines = saved?.routines ?? []
@@ -94,6 +97,7 @@ final class PlanStore {
         return true
     }
 
+    /// Removes one planned day. The routine itself stays.
     func unschedule(id: String) {
         schedule.removeAll { $0.id == id }
         persist()
@@ -115,6 +119,7 @@ final class PlanStore {
         persist()
     }
 
+    /// Saves on the device, then tells the cloud sync.
     private func persist() {
         Persistence.save(Snapshot(routines: routines, schedule: schedule), key: Self.key)
         onChange?()

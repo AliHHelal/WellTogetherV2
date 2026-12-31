@@ -10,6 +10,7 @@ enum AuthRoute: FeatureRoute {
     case fitnessGoalOnboarding
     case experienceLevelSelection
 
+    /// Opens the right screen for each route.
     @ViewBuilder var destination: some View {
         switch self {
         case .welcome: WelcomeView()
@@ -21,6 +22,7 @@ enum AuthRoute: FeatureRoute {
         }
     }
 
+    /// Example routes for the developer menu.
     static var samples: [AuthRoute] {
         [
             .welcome,

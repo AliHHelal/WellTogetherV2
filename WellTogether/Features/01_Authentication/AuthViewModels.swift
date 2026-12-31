@@ -8,6 +8,7 @@ import Observation
 
 // MARK: - Login
 
+/// The login form: checks the fields and signs the user in.
 @MainActor
 @Observable
 final class LoginViewModel {
@@ -26,12 +27,14 @@ final class LoginViewModel {
         case needsOnboarding
     }
 
+    /// The message under the email field. Nothing is shown until the first try.
     var emailError: String? {
         guard showFieldErrors else { return nil }
         if email.trimmingCharacters(in: .whitespaces).isEmpty { return "Enter your email address." }
         return AuthValidation.isValidEmail(email) ? nil : "Enter a valid email address."
     }
 
+    /// The message under the password field.
     var passwordError: String? {
         guard showFieldErrors else { return nil }
         return password.isEmpty ? "Enter your password." : nil
@@ -95,6 +98,7 @@ final class LoginViewModel {
 
 // MARK: - Sign Up
 
+/// The sign-up form: checks every field and creates the account.
 @MainActor
 @Observable
 final class SignUpViewModel {
@@ -111,11 +115,13 @@ final class SignUpViewModel {
 
     static let mismatchMessage = "Passwords do not match. Please re-enter them."
 
+    /// The message under the name field.
     var nameError: String? {
         guard showErrors else { return nil }
         return displayName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "Enter a display name." : nil
     }
 
+    /// The message under the email field. It also reports an email that is already used.
     var emailError: String? {
         guard showErrors else { return nil }
         if emailTaken { return "An account with this email already exists. Try logging in." }
@@ -123,6 +129,7 @@ final class SignUpViewModel {
         return AuthValidation.isValidEmail(email) ? nil : "Enter a valid email address."
     }
 
+    /// The message under the password field.
     var passwordError: String? {
         guard showErrors else { return nil }
         return AuthValidation.passwordProblem(password, email: email)
@@ -130,6 +137,7 @@ final class SignUpViewModel {
 
     var passwordsMatch: Bool { password == confirmPassword }
 
+    /// The message under the second password field.
     var confirmError: String? {
         guard showErrors else { return nil }
         if confirmPassword.isEmpty { return "Re-enter your password." }
@@ -143,6 +151,7 @@ final class SignUpViewModel {
         return submitError
     }
 
+    /// The message shown when the terms are not accepted.
     var consentError: String? {
         guard showErrors else { return nil }
         return acceptedTerms ? nil : "Accept the terms and privacy notice to continue."
@@ -187,6 +196,7 @@ final class SignUpViewModel {
 
 // MARK: - Forgot Password
 
+/// The forgot password form.
 @MainActor
 @Observable
 final class ForgotPasswordViewModel {
@@ -197,6 +207,7 @@ final class ForgotPasswordViewModel {
     private(set) var submitError: String? = nil
     private(set) var isSubmitting = false
 
+    /// The message under the email field.
     var emailError: String? {
         guard showErrors else { return nil }
         if email.trimmingCharacters(in: .whitespaces).isEmpty { return "Enter your email address." }
@@ -222,6 +233,7 @@ final class ForgotPasswordViewModel {
         sentTo = SessionStore.normalise(email)
     }
 
+    /// Clears the result, so another email can be tried.
     func reset() {
         sentTo = nil
         showErrors = false
@@ -230,6 +242,7 @@ final class ForgotPasswordViewModel {
 
 // MARK: - Onboarding step 1
 
+/// The first onboarding step: goal, weekly target and wellness priorities.
 @MainActor
 @Observable
 final class FitnessGoalOnboardingViewModel {
@@ -243,21 +256,25 @@ final class FitnessGoalOnboardingViewModel {
         self.draft = draft
     }
 
+    /// The message shown when no goal is chosen.
     var goalError: String? {
         guard showErrors else { return nil }
         return draft.goal == nil ? "Choose a primary goal." : nil
     }
 
+    /// Saves the chosen goal in the draft.
     func selectGoal(_ goal: FitnessGoal, session: SessionStore) {
         draft.goal = goal
         session.saveOnboardingDraft(draft)
     }
 
+    /// Keeps the target between the smallest and largest allowed, then saves the draft.
     func setWeeklyTarget(_ value: Int, session: SessionStore) {
         draft.weeklyTarget = min(Self.maxTarget, max(Self.minTarget, value))
         session.saveOnboardingDraft(draft)
     }
 
+    /// Adds the priority, or removes it if it was already chosen.
     func togglePriority(_ priority: WellnessPriority, session: SessionStore) {
         if draft.priorities.contains(priority) {
             draft.priorities.remove(priority)
@@ -282,6 +299,7 @@ final class FitnessGoalOnboardingViewModel {
 
 // MARK: - Onboarding step 2
 
+/// The second onboarding step: the experience level. It also finishes the onboarding.
 @MainActor
 @Observable
 final class ExperienceLevelViewModel {
@@ -297,6 +315,7 @@ final class ExperienceLevelViewModel {
         self.selected = selected
     }
 
+    /// The message shown when no level is chosen.
     var levelError: String? {
         guard showErrors else { return nil }
         return selected == nil ? "Select a level" : nil
@@ -308,6 +327,7 @@ final class ExperienceLevelViewModel {
         return session.onboardingDraft.goal == nil ? "Choose a primary fitness goal in step 1 first." : nil
     }
 
+    /// Saves the chosen level in the draft.
     func select(_ level: ExperienceLevel, session: SessionStore) {
         selected = level
         var draft = session.onboardingDraft
@@ -315,6 +335,7 @@ final class ExperienceLevelViewModel {
         session.saveOnboardingDraft(draft)
     }
 
+    /// The short explanation under each level.
     static func detail(for level: ExperienceLevel) -> String {
         switch level {
         case .beginner: return "Learning the basics"

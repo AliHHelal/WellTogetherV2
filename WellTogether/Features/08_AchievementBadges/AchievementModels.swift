@@ -10,6 +10,7 @@ import Foundation
 // │ To add a badge: add a metric (if needed) + a line in `BadgeCatalog.all`. │
 // └──────────────────────────────────────────────────────────────────────────┘
 
+/// What a badge counts, for example saved workouts.
 enum BadgeMetric: String, Codable, Hashable {
     case workoutsTotal
     case workoutsThisWeek
@@ -26,11 +27,13 @@ enum BadgeMetric: String, Codable, Hashable {
     case challengesWon
 }
 
+/// The member's current number for each thing a badge counts.
 struct BadgeInputs {
     var values: [BadgeMetric: Int]
     subscript(metric: BadgeMetric) -> Int { values[metric] ?? 0 }
 }
 
+/// One badge and what is needed to earn it.
 struct BadgeDefinition: Identifiable, Hashable {
     let id: String
     let title: String
@@ -67,6 +70,7 @@ struct AchievementLevel: Identifiable, Hashable {
     static func next(points: Int) -> AchievementLevel? { all.first { $0.minPoints > points } }
 }
 
+/// The list of all badges.
 enum BadgeCatalog {
     static let all: [BadgeDefinition] = [
         BadgeDefinition(id: "first_workout", title: "First Workout", symbol: "medal.fill",
@@ -162,6 +166,7 @@ struct BadgeStatus: Identifiable, Hashable {
     }
 }
 
+/// The filters on the badge screen.
 enum BadgeFilter: String, CaseIterable, Hashable {
     case all = "All"
     case unlocked = "Unlocked"

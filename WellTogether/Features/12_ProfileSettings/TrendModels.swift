@@ -4,9 +4,11 @@ import SwiftUI
 // OWNER: Ali Hussain
 // Reads the member's own logs. It never changes a store.
 
+/// What the chart can show.
 enum TrendMetric: String, CaseIterable, Hashable {
     case workouts = "Workouts", steps = "Steps", calories = "Calories", water = "Water", sleep = "Sleep"
 
+    /// The colour of the bars.
     var tint: Color {
         switch self {
         case .workouts: return WTColor.orange
@@ -16,6 +18,7 @@ enum TrendMetric: String, CaseIterable, Hashable {
         }
     }
 
+    /// The sentence that explains the bars.
     var explanation: String {
         switch self {
         case .workouts: return "Workouts saved in each 7 days"
@@ -36,6 +39,7 @@ struct TrendWeek: Identifiable, Equatable {
     var label: String { start.dayMonth }
 }
 
+/// One value for each of the last weeks.
 struct WeeklyTrend {
     let metric: TrendMetric
     /// Oldest first. The last one ends today.
@@ -45,6 +49,7 @@ struct WeeklyTrend {
 
     static let weekOptions = [4, 8, 12]
 
+    /// Works out the value of each week from the member's logs.
     init(metric: TrendMetric, weekCount: Int, env: AppEnvironment) {
         self.metric = metric
         let today = Date().startOfDay
@@ -79,6 +84,7 @@ struct WeeklyTrend {
 
     var hasData: Bool { weeks.contains { ($0.value ?? 0) > 0 } }
 
+    /// The value with its unit, or "Not logged".
     func text(_ value: Double?) -> String {
         guard let value else { return "Not logged" }
         return "\(Format.number(value, decimals: metric == .sleep ? 1 : 0)) \(unit)"
