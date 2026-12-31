@@ -21,7 +21,7 @@ import SwiftUI
 //     nutrition and wellness data are not rendered in coach context.
 //   • Write Training Feedback — Carries member and training context into the
 //     form → Feedback Form.
-//   • button Back to My Dashboard link — Returns to the role dashboard.
+//   • Header / Back — Returns to the role dashboard.
 
 struct MemberProgressView: View {
     let memberID: String
@@ -104,7 +104,6 @@ struct MemberProgressView: View {
                                 systemImage: context == .coach ? "list.bullet.clipboard" : "target") {
                     router.push(.feedback(context == .coach ? .coachPlan(memberID: memberID) : .advisorTargets(memberID: memberID)))
                 }
-                LinkButton(title: "Back to My Dashboard") { router.popToRoot() }
             }
         }
     }

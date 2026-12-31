@@ -150,7 +150,8 @@ final class WorkoutStore {
         for exercise in results { found[exercise.id] = exercise }
     }
 
-    private func saveIfOnline(_ exerciseID: String) {
+    /// Keeps an online exercise once it is used in a workout or a routine.
+    func saveIfOnline(_ exerciseID: String) {
         guard let exercise = found[exerciseID], !allExercises.contains(where: { $0.id == exerciseID }) else { return }
         savedExercises.append(exercise)
         persist()

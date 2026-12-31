@@ -35,6 +35,18 @@ enum ChallengeFormat {
     static func field(_ value: Double) -> String {
         value == value.rounded() ? String(Int(value)) : String(format: "%.1f", value)
     }
+
+    /// What is wrong with a typed amount, or nil. "70,000" would be read as 70, so it is refused.
+    static func numberProblem(_ text: String, type: ChallengeType?, example: Double) -> String? {
+        let trimmed = text.trimmingCharacters(in: .whitespaces)
+        if trimmed.range(of: "^[0-9]{1,3}(,[0-9]{3})+$", options: .regularExpression) != nil {
+            return "Write the number without commas, for example \(field(example))."
+        }
+        guard let value = Format.parse(trimmed), value.isFinite else { return "Enter a number, for example \(field(example))." }
+        if value <= 0 { return "Enter a number greater than 0." }
+        if type?.usesWholeNumbers == true && value != value.rounded() { return "Enter a whole number." }
+        return nil
+    }
 }
 
 enum ChallengeNames {
@@ -63,7 +75,16 @@ final class CreateChallengeViewModel {
     private(set) var canChangeStart = true
 
     static let maxNameLength = 40
-    static let maxTarget = 1_000_000.0
+    static let minNameLength = 3
+    static let maxDays = 90
+    /// Names of my other active challenges, in lower case.
+    private var takenNames: Set<String> = []
+
+    private func loadTakenNames(from store: ChallengeStore, except challengeID: String? = nil) {
+        takenNames = Set(store.challenges
+            .filter { $0.hostID == ChallengeStore.meID && $0.status == .active && $0.id != challengeID }
+            .map { $0.name.lowercased() })
+    }
 
     func setType(_ new: ChallengeType) {
         guard new != type else { return }
@@ -73,6 +94,7 @@ final class CreateChallengeViewModel {
 
     /// Restores the form when the member comes back from Invite Friends with the draft still saved.
     func load(from store: ChallengeStore) {
+        loadTakenNames(from: store)
         guard !loaded else { return }
         loaded = true
         guard let draft = store.draft else { return }
@@ -90,6 +112,7 @@ final class CreateChallengeViewModel {
         guard let challenge = store.challenge(id: challengeID), challenge.hostID == ChallengeStore.meID,
               challenge.status == .active else { return false }
         loaded = true
+        loadTakenNames(from: store, except: challengeID)
         name = challenge.name
         type = challenge.type ?? .steps
         targetText = ChallengeFormat.field(challenge.targetPerParticipant)
@@ -109,34 +132,42 @@ final class CreateChallengeViewModel {
     }
 
     // MARK: Validation
+    // Each check returns the problem in plain words, or nil. The form shows it after the first try.
 
-    var nameError: String? {
-        guard showErrors else { return nil }
+    var nameError: String? { showErrors ? nameProblem : nil }
+    var targetError: String? { showErrors ? targetProblem : nil }
+    var dateError: String? { showErrors ? dateProblem : nil }
+
+    var isValid: Bool { nameProblem == nil && targetProblem == nil && dateProblem == nil }
+
+    private var nameProblem: String? {
         let trimmed = name.trimmingCharacters(in: .whitespaces)
         if trimmed.isEmpty { return "Give your challenge a name." }
-        if trimmed.count > Self.maxNameLength { return "Keep the name under \(Self.maxNameLength) characters." }
+        if trimmed.count < Self.minNameLength { return "Use at least \(Self.minNameLength) characters." }
+        if trimmed.count > Self.maxNameLength { return "Use \(Self.maxNameLength) characters or fewer." }
+        if !trimmed.contains(where: \.isLetter) { return "Use at least one letter in the name." }
+        if !TextFilter.isClean(trimmed) { return TextFilter.message }
+        if takenNames.contains(trimmed.lowercased()) { return "You already have an active challenge with this name." }
         return nil
     }
 
-    var targetError: String? {
-        guard showErrors else { return nil }
-        guard let value = Format.parse(targetText) else { return "Enter a number, for example 70000." }
-        if value <= 0 { return "Enter a number greater than 0." }
-        if value > Self.maxTarget { return "That target looks too large." }
+    private var targetProblem: String? {
+        guard canChangeTarget else { return nil }   // it stays the same
+        if let problem = ChallengeFormat.numberProblem(targetText, type: type, example: type.defaultTarget) { return problem }
+        guard let value = Format.parse(targetText) else { return nil }
+        let range = type.targetRange
+        if value < range.lowerBound { return "The target must be at least \(Format.number(range.lowerBound)) \(type.unit)." }
+        if value > range.upperBound { return "The target can be up to \(Format.number(range.upperBound)) \(type.unit)." }
         return nil
     }
 
-    var dateError: String? {
-        guard showErrors else { return nil }
-        if endDate.startOfDay <= startDate.startOfDay { return "The end date must be after the start date." }
-        return endDate.startOfDay >= Date().startOfDay ? nil : "The end date can't be in the past."
-    }
-
-    var isValid: Bool {
-        let trimmed = name.trimmingCharacters(in: .whitespaces)
-        guard !trimmed.isEmpty, trimmed.count <= Self.maxNameLength else { return false }
-        guard let value = Format.parse(targetText), value > 0, value <= Self.maxTarget else { return false }
-        return endDate.startOfDay > startDate.startOfDay && endDate.startOfDay >= Date().startOfDay
+    private var dateProblem: String? {
+        let start = startDate.startOfDay, end = endDate.startOfDay, today = Date().startOfDay
+        if canChangeStart && start < today { return "The start date can't be in the past." }
+        if end <= start { return "The end date must be after the start date." }
+        if end < today { return "The end date can't be in the past." }
+        if end > start.daysAgo(-Self.maxDays) { return "A challenge can last up to \(Self.maxDays) days." }
+        return nil
     }
 
     private func makeDraft() -> ChallengeDraft? {
@@ -230,15 +261,12 @@ final class ChallengeDetailsViewModel {
             progressError = "Enter how much you completed."
             return false
         }
-        guard let value = Format.parse(trimmed) else {
-            progressError = "Enter a number, for example 2500."
+        let example = challenge.type == .steps ? 2_500 : 5.0
+        if let problem = ChallengeFormat.numberProblem(trimmed, type: challenge.type, example: example) {
+            progressError = problem
             return false
         }
-        guard value > 0 else {
-            progressError = "Enter a number greater than 0."
-            return false
-        }
-        guard value <= challenge.targetPerParticipant * 2 else {
+        guard let value = Format.parse(trimmed), value <= challenge.targetPerParticipant * 2 else {
             progressError = "That looks too large for one entry."
             return false
         }

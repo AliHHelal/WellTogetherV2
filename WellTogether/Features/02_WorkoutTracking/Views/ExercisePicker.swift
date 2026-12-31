@@ -1,10 +1,10 @@
 import SwiftUI
 
-// Add Exercises (sheet of Set a Workout Plan) — Coach & Advisor Feedback (Sprint 5)
-// OWNER: Sayed Hadi
+// Add Exercises (sheet) — used by Create Routine (Workout Tracking) and Set a Workout Plan (Coach & Advisor Feedback)
+// OWNERS: Sayed Hadi (coach plan), Amjad Hussain (routines)
 // The built-in exercises and the Online Exercise Library, with the same search as the member's library.
 
-struct CoachExercisePicker: View {
+struct ExercisePicker: View {
     let onAdd: ([Exercise]) -> Void
 
     @Environment(WorkoutStore.self) private var workouts

@@ -59,7 +59,7 @@ struct FeedbackFormView: View {
                 .wtBackPill("Member Progress")
             } else if let sent = vm.sent {
                 sentState(sent)
-                    .wtBackPill(context == .coach ? "Fitness Coach Dashboard" : "Advisor Dashboard") { router.popToRoot() }
+                    .wtBackPill("Member Progress")
             } else {
                 form
                     .wtBackPill("Member Progress") { cancel() }
@@ -166,11 +166,6 @@ struct FeedbackFormView: View {
                     }
                 }
                 .accessibilityElement(children: .combine)
-            }
-        }
-        .safeAreaInset(edge: .bottom) {
-            WTBottomBar {
-                PrimaryButton(title: "Back to Dashboard") { router.popToRoot() }
             }
         }
     }

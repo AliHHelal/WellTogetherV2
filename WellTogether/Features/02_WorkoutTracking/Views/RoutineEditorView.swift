@@ -12,6 +12,7 @@ struct RoutineEditorView: View {
     @Environment(Router.self) private var router
     @State private var vm = RoutineEditorViewModel()
     @State private var showLeaveConfirm = false
+    @State private var showPicker = false
 
     var body: some View {
         WTScreen(title: routineID == nil ? "Create Routine" : "Edit Routine") {
@@ -22,10 +23,10 @@ struct RoutineEditorView: View {
                 if let error = vm.listError { InlineMessage(text: error, kind: .error) }
                 if vm.items.isEmpty {
                     EmptyStateView(systemImage: "dumbbell", title: "No exercises yet",
-                                   message: "Use Add Exercise to build the routine.")
+                                   message: "Add built-in exercises or search online.")
                 }
                 ForEach(vm.items) { item in row(item) }
-                addMenu
+                SecondaryButton(title: "Add Exercises", systemImage: "plus") { showPicker = true }
             }
 
             WTTextArea(title: "Note (optional)", text: $vm.note, prompt: "Rest 60 seconds between sets", lines: 2...4)
@@ -33,7 +34,7 @@ struct RoutineEditorView: View {
         .safeAreaInset(edge: .bottom) {
             WTBottomBar {
                 PrimaryButton(title: "Save Routine") {
-                    if vm.save(into: plans, unit: settings.weightUnit) {
+                    if vm.save(into: plans, workouts: workouts, unit: settings.weightUnit) {
                         router.confirm("Routine saved")
                         router.pop()
                     }
@@ -48,6 +49,12 @@ struct RoutineEditorView: View {
                                 onConfirm: { router.pop() },
                                 onCancel: { showLeaveConfirm = false })
             }
+        }
+        .sheet(isPresented: $showPicker) {
+            ExercisePicker { picked in
+                for exercise in picked { vm.add(exercise, unit: settings.weightUnit) }
+            }
+            .environment(nil as Router?)   // a sheet is not part of the navigation
         }
         .wtBackPill("Routines", action: leave)
         .onAppear { vm.load(routineID: routineID, plans: plans, unit: settings.weightUnit) }
@@ -73,24 +80,6 @@ struct RoutineEditorView: View {
                             prompt: "0", keyboard: .decimalPad, error: vm.loadError(id: item.id))
             }
             .foregroundStyle(WTColor.textPrimary)
-        }
-    }
-
-    private var addMenu: some View {
-        Menu {
-            ForEach(MuscleGroup.allCases) { group in
-                Menu(group.rawValue) {
-                    ForEach(workouts.allExercises.filter { $0.muscleGroup == group }) { exercise in
-                        Button(exercise.name) { vm.add(exercise, unit: settings.weightUnit) }
-                    }
-                }
-            }
-        } label: {
-            Label("Add Exercise", systemImage: "plus")
-                .font(.body.weight(.semibold))
-                .foregroundStyle(WTColor.textPrimary)
-                .frame(maxWidth: .infinity, minHeight: 50)
-                .wtGlass(radius: WTRadius.control)
         }
     }
 }

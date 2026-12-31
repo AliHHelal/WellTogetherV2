@@ -44,7 +44,8 @@ final class CreatePostViewModel {
     var textError: String? {
         guard showErrors else { return isOverLimit ? "Keep it to \(SocialStore.maxPostLength) characters or fewer." : nil }
         if characterCount == 0 { return "Write something before posting." }
-        return isOverLimit ? "Keep it to \(SocialStore.maxPostLength) characters or fewer." : nil
+        if isOverLimit { return "Keep it to \(SocialStore.maxPostLength) characters or fewer." }
+        return TextFilter.isClean(draft.text) ? nil : TextFilter.message
     }
 
     var groupError: String? {

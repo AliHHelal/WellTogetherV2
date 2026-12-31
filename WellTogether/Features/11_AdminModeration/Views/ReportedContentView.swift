@@ -13,8 +13,6 @@ import SwiftUI
 //   • Search reports — Filters moderation records.
 //   • Report rows — Show report ID, priority, content type and reason; opening
 //     one → Report Details.
-//   • Back to Admin Dashboard button — Returns without changing report status → Admin
-//     Dashboard.
 //
 // MVVM: ReportedContentViewModel builds the filtered list; this screen never changes a report.
 
@@ -46,11 +44,6 @@ struct ReportedContentView: View {
                         ReportRowCard(report: report)
                     }
                 }
-            }
-        }
-        .safeAreaInset(edge: .bottom) {
-            WTBottomBar {
-                SecondaryButton(title: "Back to Admin Dashboard") { router.popToRoot() }
             }
         }
         .wtBackPill("Admin Dashboard")

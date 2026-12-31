@@ -56,7 +56,7 @@ struct CoachPlanView: View {
             }
         }
         .sheet(isPresented: $showPicker) {
-            CoachExercisePicker { picked in
+            ExercisePicker { picked in
                 for exercise in picked { vm.add(exercise) }
             }
                 .environment(nil as Router?)   // a sheet is not part of the navigation

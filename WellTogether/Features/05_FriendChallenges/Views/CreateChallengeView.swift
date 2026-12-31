@@ -47,7 +47,8 @@ struct CreateChallengeView: View {
                         }
                     }
 
-                    WTTextField(title: "Target per participant (\(vm.type.unit))", text: $vm.targetText, prompt: "70000",
+                    WTTextField(title: "Target per participant (\(vm.type.unit))", text: $vm.targetText,
+                                prompt: ChallengeFormat.field(vm.type.defaultTarget),
                                 keyboard: .decimalPad, error: vm.targetError)
                     Text("A total for the whole challenge, not per day.")
                         .font(.footnote).foregroundStyle(WTColor.textSecondary)
@@ -57,7 +58,7 @@ struct CreateChallengeView: View {
 
                 if vm.canChangeStart {
                     FormRow(title: "Start date") {
-                        DatePicker("Start date", selection: $vm.startDate, displayedComponents: .date)
+                        DatePicker("Start date", selection: $vm.startDate, in: Date().startOfDay..., displayedComponents: .date)
                             .labelsHidden()
                             .tint(WTColor.orange)
                     }
